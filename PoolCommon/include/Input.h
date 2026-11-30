@@ -28,6 +28,11 @@ namespace CommonLib
 		}
 
 		/// <summary>
+		/// Returns the length of the input sequence
+		/// </summary>
+		/// <returns></returns>
+		virtual size_t GetSequenceLength() = 0;
+		/// <summary>
 		/// Returns the next input / fragment to send to the application
 		/// </summary>
 		/// <returns></returns>
@@ -99,7 +104,7 @@ namespace CommonLib
 		virtual void Clear();
 		virtual int32_t GetType();
 
-
+		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();
 		virtual bool HasInputWithIndex(size_t index);
 		virtual std::string GetInputWithIndex(size_t index);
@@ -137,6 +142,7 @@ namespace CommonLib
 		virtual void Clear();
 		virtual int32_t GetType();
 
+		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();
 		virtual bool HasInputWithIndex(size_t index);
 		virtual std::string GetInputWithIndex(size_t index);

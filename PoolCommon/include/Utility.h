@@ -18,7 +18,7 @@ namespace CommonLib
 	/// <summary>
 	/// Provides generic functions
 	/// </summary>
-	class UtilityBase
+	class Utility
 	{
 	public:
 

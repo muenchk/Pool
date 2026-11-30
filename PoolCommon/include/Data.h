@@ -12,5 +12,12 @@ namespace CommonLib
 
 	public:
 		void Init();
+
+		static Data* GetSingleton();
+
+		void DeleteForm(Ref<ISerializable> form);
+
+		template <class T>
+		Ref<T> CreateForm();
 	};
 }

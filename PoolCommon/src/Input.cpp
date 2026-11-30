@@ -62,6 +62,10 @@ namespace CommonLib
 		return FormType::InputSingle;
 	}
 
+	size_t InputSingle::GetSequenceLength()
+	{
+		return 1;
+	}
 	std::string InputSingle::GetNextInput()
 	{
 		if (_returnedInput)
@@ -191,6 +195,10 @@ namespace CommonLib
 		return FormType::InputSingle;
 	}
 
+	size_t InputMulti::GetSequenceLength()
+	{
+		return _list.size();
+	}
 	std::string InputMulti::GetNextInput()
 	{
 		if (_index < _list.size()) {

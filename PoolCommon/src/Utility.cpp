@@ -23,26 +23,26 @@ namespace CommonLib
 
 	static std::uniform_int_distribution<signed> rand100(1, 100);
 
-	int UtilityBase::RandomInt(int min, int max)
+	int Utility::RandomInt(int min, int max)
 	{
 		return std::uniform_int_distribution<signed>(min, max)(rand);
 	}
 
-	float UtilityBase::RandomFloat(float min, float max)
+	float Utility::RandomFloat(float min, float max)
 	{
 		return std::uniform_real_distribution<float>(min, max)(rand);
 	}
 
-	bool UtilityBase::RandomBool()
+	bool Utility::RandomBool()
 	{
 		return std::uniform_int_distribution<int>(0, 1)(rand);
 	}
 
-	float UtilityBase::ConvertUnitsToFeet(float units)
+	float Utility::ConvertUnitsToFeet(float units)
 	{
 		return (float)((double)units / 21.3333333333333333333333333);
 	}
-	float UtilityBase::ConvertUnitsToMeter(float units)
+	float Utility::ConvertUnitsToMeter(float units)
 	{
 		return (float)((double)units / 69.99125119);
 	}
@@ -92,7 +92,7 @@ namespace CommonLib
 		}
 	};
 
-	std::vector<std::string> UtilityBase::SplitString(std::string str, char delimiter, bool removeEmpty, bool escape, char escapesymbol, bool allowdisableescape, char disablechar)
+	std::vector<std::string> Utility::SplitString(std::string str, char delimiter, bool removeEmpty, bool escape, char escapesymbol, bool allowdisableescape, char disablechar)
 	{
 		std::vector<std::string> splits;
 		if (escape) {
@@ -142,7 +142,7 @@ namespace CommonLib
 		return splits;
 	}
 
-	std::vector<std::string> UtilityBase::SplitString(std::string str, std::string delimiter, bool removeEmpty, bool escape, char escapesymbol)
+	std::vector<std::string> Utility::SplitString(std::string str, std::string delimiter, bool removeEmpty, bool escape, char escapesymbol)
 	{
 		std::vector<std::string> splits;
 		if (escape) {
@@ -206,7 +206,7 @@ namespace CommonLib
 		return splits;
 	}
 
-	std::string& UtilityBase::RemoveWhiteSpaces(std::string& str, char escape, bool removetab, bool allowdisableescape, char disablechar)
+	std::string& Utility::RemoveWhiteSpaces(std::string& str, char escape, bool removetab, bool allowdisableescape, char disablechar)
 	{
 		bool escaped = false;
 		auto itr = str.begin();
@@ -227,7 +227,7 @@ namespace CommonLib
 		return str;
 	}
 
-	std::string& UtilityBase::RemoveSymbols(std::string& str, char symbol, bool enableescape, char escape)
+	std::string& Utility::RemoveSymbols(std::string& str, char symbol, bool enableescape, char escape)
 	{
 		bool escaped = false;
 		auto itr = str.begin();
@@ -246,7 +246,7 @@ namespace CommonLib
 		return str;
 	}
 
-	std::string& UtilityBase::RemoveSymbols(std::string& str, char symbol, char disablechar)
+	std::string& Utility::RemoveSymbols(std::string& str, char symbol, char disablechar)
 	{
 		auto itr = str.begin();
 		char last = 0;
@@ -261,7 +261,7 @@ namespace CommonLib
 		return str;
 	}
 
-	std::vector<std::pair<char, int32_t>> UtilityBase::GetSymbols(std::string str)
+	std::vector<std::pair<char, int32_t>> Utility::GetSymbols(std::string str)
 	{
 		std::vector<std::pair<char, int32_t>> result;
 		for (char c : str) {
@@ -276,7 +276,7 @@ namespace CommonLib
 		return result;
 	}
 
-	std::vector<int> UtilityBase::ParseIntArray(std::string line)
+	std::vector<int> Utility::ParseIntArray(std::string line)
 	{
 		std::vector<int> ret;
 		size_t pos = line.find(';');

@@ -3,6 +3,7 @@
 * This is a preexisting file.
 */
 
+#include "Data.h"
 #include "ExecutionHandler.h"
 #include "Processes.h"
 #include "Logging.h"
@@ -10,6 +11,7 @@
 #include "BufferOperations.h"
 #include "IPCommManager.h"
 #include "Settings.h"
+#include "LoadResolver.h"
 #include <functional>
 //#include <io.h>
 
@@ -26,11 +28,11 @@ namespace CommonLib
 			delete _loadData;
 	}
 
-	void ExecutionHandler::Init(std::shared_ptr<ExecutionHandlerSettings> settings, std::shared_ptr<TaskController> threadpool, int32_t maxConcurrentTests)
+	void ExecutionHandler::Init(Ref<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions)
 	{
 		loginfo("Init execution handler");
-		_maxConcurrentTests = maxConcurrentTests > 0 ? maxConcurrentTests : 1;
-		_populationSize = _maxConcurrentTests * 2;
+		_maxConcurrentExecutions = maxConcurrentExecutions > 0 ? maxConcurrentExecutions : 1;
+		_populationSize = _maxConcurrentExecutions * 2;
 		_threadpool = threadpool;
 		_settings = settings;
 	}
@@ -78,52 +80,50 @@ namespace CommonLib
 			_threadTS.detach();
 		_startingLockCond.notify_all();
 		_threadTS = {};
-		if (_threadTestStopToken)
-			_threadTestStopToken->request_stop();
-		if (_threadTest.joinable())
-			_threadTest.detach();
+		if (_threadExecutionStopToken)
+			_threadExecutionStopToken->request_stop();
+		if (_threadExecution.joinable())
+			_threadExecution.detach();
 	#if defined(unix) || defined(__unix__) || defined(__unix)
 		_waitCond.notify_all();
 	#endif
-		_threadTest = {};
-		Form::ClearForm();
+		_threadExecution = {};
+		ISerializable::ClearForm();
 		_cleared = true;
-		while (!_waitingTests.empty())
+		while (!_waitingExecutions.empty())
 		{
-			std::shared_ptr<Test> test = _waitingTests.front();
-			_waitingTests.pop_front();
-			if (test && _session->data)
-				_session->data->DeleteForm(test);
+			Ref<Execution> exec = _waitingExecutions.front();
+			_waitingExecutions.pop_front();
+			if (exec && _data)
+				_data->DeleteForm(exec);
 		}
-		while (!_waitingTestsExec.empty()) {
-			std::shared_ptr<Test> test = _waitingTestsExec.front();
-			_waitingTestsExec.pop_front();
-			if (test && _session->data)
-				_session->data->DeleteForm(test);
+		while (!_waitingExecutionsExec.empty()) {
+			Ref<Execution> test = _waitingExecutionsExec.front();
+			_waitingExecutionsExec.pop_front();
+			if (test && _data)
+				_data->DeleteForm(test);
 		}
-		for (auto test : _runningTests) {
-				test->KillProcess();
-				StopTest(test);
+		for (auto exec : _runningExecutions) {
+			exec->KillProcess();
+			StopExecution(exec);
 		}
-		_runningTests.clear();
-		_handleTests.clear();
-		while (_startingTests.size() > 0)
-			_startingTests.pop();
-		for (auto test : _stoppingTests)
+		_runningExecutions.clear();
+		_handleExecutions.clear();
+		while (_startingExecutions.size() > 0)
+			_startingExecutions.pop();
+		for (auto exec : _stoppingExecutions)
 		{
-			StopTest(test);
+			StopExecution(exec);
 		}
-		_session.reset();
 		_settings.reset();
 		_threadpool.reset();
-		_oracle.reset();
-		_stoppingTests.clear();
-		_currentTests = 0;
+		_stoppingExecutions.clear();
+		_currentExecutions = 0;
 		_active = false;
 		_nextid = 1;
 		_enableFragments = false;
 		_stopHandler = true;
-		_finishtests = false;
+		_finishexecutions = false;
 	}
 
 	void ExecutionHandler::RegisterFactories()
@@ -136,12 +136,12 @@ namespace CommonLib
 	}
 
 
-	void ExecutionHandler::SetMaxConcurrentTests(int32_t maxConcurrenttests)
+	void ExecutionHandler::SetMaxConcurrentExecutions(int32_t maxConcurrentExecutions)
 	{
-		loginfo("Set max concurrent tests to {}", maxConcurrenttests);
-		_maxConcurrentTests = maxConcurrenttests > 0 ? maxConcurrenttests : 1;
-		_handleTests.resize(_maxConcurrentTests);
-		_populationSize = _maxConcurrentTests * 2;
+		loginfo("Set max concurrent execs to {}", maxConcurrentExecutions);
+		_maxConcurrentExecutions = maxConcurrentExecutions > 0 ? maxConcurrentExecutions : 1;
+		_handleExecutions.resize(_maxConcurrentExecutions);
+		_populationSize = _maxConcurrentExecutions * 2;
 	}
 
 	void ExecutionHandler::StartHandlerAsIs()
@@ -166,10 +166,10 @@ namespace CommonLib
 		_threadStopToken = std::make_shared<stop_token>();
 		_threadTSStopToken = std::make_shared<stop_token>();
 		_thread = std::thread(std::bind(&ExecutionHandler::InternalLoop, this, std::placeholders::_1), _threadStopToken);
-		_threadTS = std::thread(std::bind(&ExecutionHandler::TestStarter, this, std::placeholders::_1), _threadTSStopToken);
-		_threadTestStopToken = std::make_shared<stop_token>();
+		_threadTS = std::thread(std::bind(&ExecutionHandler::ExecutionStarter, this, std::placeholders::_1), _threadTSStopToken);
+		_threadExecutionStopToken = std::make_shared<stop_token>();
 	#if defined(unix) || defined(__unix__) || defined(__unix)
-		_threadTest = std::thread(std::bind(&ExecutionHandler::TestWaiter, this, std::placeholders::_1), _threadTestStopToken);
+		_threadTest = std::thread(std::bind(&ExecutionHandler::ExecutionWaiter, this, std::placeholders::_1), _threadExecutionStopToken);
 	#endif
 	}
 
@@ -194,74 +194,56 @@ namespace CommonLib
 		// reset internal class values
 		{
 			std::unique_lock<std::mutex> guard(_lockqueue);
-			_currentTests = 0;
+			_currentExecutions = 0;
 			// delete all waiting tests
-			while (_waitingTests.empty() == false) {
-				auto test = _waitingTests.front();
-				_waitingTests.pop_front();
-				if (auto ptr = test->_input.lock(); ptr) {
-					ptr->_hasfinished = true;
-					ptr->test = test;
-				} else {
-					logwarn("ptr invalid");
-				}
-				test->_exitreason = Test::ExitReason::InitError;
-				SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::InitError);
-				test->_input.reset();
-				// call _callback if test has finished
-				_threadpool->AddTask(test->_callback);
+			while (_waitingExecutions.empty() == false) {
+				auto exec = _waitingExecutions.front();
+				_waitingExecutions.pop_front();
+				exec->_exitreason = Execution::ExitReason::InitError;
+				// call _callback if exec has finished
+				_threadpool->AddTask(exec->_callback);
 			}
-			// delete all waiting initialized tests
-			while (_waitingTestsExec.empty() == false) {
-				auto test = _waitingTestsExec.front();
-				_waitingTestsExec.pop_front();
-				if (auto ptr = test->_input.lock(); ptr) {
-					ptr->_hasfinished = true;
-					ptr->test = test;
-				} else {
-					logwarn("ptr invalid");
-				}
-				test->_exitreason = Test::ExitReason::InitError;
-				SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::InitError);
-				test->InValidate();
-				test->_input.reset();
-				// call _callback if test has finished
-				_threadpool->AddTask(test->_callback);
+			// delete all waiting initialized exec
+			while (_waitingExecutionsExec.empty() == false) {
+				auto exec = _waitingExecutionsExec.front();
+				_waitingExecutionsExec.pop_front();
+				exec->_exitreason = Execution::ExitReason::InitError;
+				exec->InValidate();
+				// call _callback if exec has finished
+				_threadpool->AddTask(exec->_callback);
 			}
 			// delete all running tests
-			for (std::shared_ptr<Test> test : _runningTests) {
-				test->KillProcess();
+			for (Ref<Execution> exec : _runningExecutions) {
+				exec->KillProcess();
 				if (auto ptr = test->_input.lock(); ptr) {
 					ptr->_hasfinished = true;
 					ptr->test = test;
 				} else {
 					logwarn("ptr invalid");
 				}
-				test->_exitreason = Test::ExitReason::InitError;
-				SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::InitError);
-				test->InValidate();
-				test->_input.reset();
+				exec->_exitreason = Execution::ExitReason::InitError;
+				exec->InValidate();
 				// call _callback if test has finished
-				_threadpool->AddTask(test->_callback);
+				_threadpool->AddTask(exec->_callback);
 			}
-			_runningTests.clear();
+			_runningExecutions.clear();
 			// wake anything that may sleep here
 			_waitforhandler.notify_all();
 			_waitforjob.notify_all();
 			// don't reset nextid, as it should be unique as long as the class exists
 			// _nextid = 0;
 			_stopHandler = false;
-			_finishtests = false;
+			_finishexecutions = false;
 			_thread = {};
 		}
 		// start thread
 		_threadStopToken = std::make_shared<stop_token>();
 		_threadTSStopToken = std::make_shared<stop_token>();
 		_thread = std::thread(std::bind(&ExecutionHandler::InternalLoop, this, std::placeholders::_1), _threadStopToken);
-		_threadTS = std::thread(std::bind(&ExecutionHandler::TestStarter, this, std::placeholders::_1), _threadTSStopToken);
-		_threadTestStopToken = std::make_shared<stop_token>();
+		_threadTS = std::thread(std::bind(&ExecutionHandler::ExecutionStarter, this, std::placeholders::_1), _threadTSStopToken);
+		_threadExecutionStopToken = std::make_shared<stop_token>();
 	#if defined(unix) || defined(__unix__) || defined(__unix)
-		_threadTest = std::thread(std::bind(&ExecutionHandler::TestWaiter, this, std::placeholders::_1), _threadTestStopToken);
+		_threadExecution = std::thread(std::bind(&ExecutionHandler::ExecutionWaiter, this, std::placeholders::_1), _threadExecutionStopToken);
 	#endif
 	}
 
@@ -292,9 +274,9 @@ namespace CommonLib
 		}
 	}
 
-	void ExecutionHandler::StopHandlerAfterTestsFinishAndWait()
+	void ExecutionHandler::StopHandlerAfterExecutionsFinishAndWait()
 	{
-		_finishtests = true;
+		_finishexecutions = true;
 		_stopHandler = true;
 		std::unique_lock<std::mutex> guard(_toplevelsync);
 		if (!_active)
@@ -310,9 +292,9 @@ namespace CommonLib
 		return (std::chrono::steady_clock::now() - _lastExec) > dur;
 	}
 
-	bool ExecutionHandler::AddTest(std::shared_ptr<Input> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass, bool replay)
+	bool ExecutionHandler::AddTest(Ref<IInput> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass, bool replay)
 	{
-		StartProfilingDebug;
+		StartProfiling;
 
 		if (!input) {
 			logcritical("Trying to add empty test");
@@ -323,16 +305,8 @@ namespace CommonLib
 			logcritical("Trying to add test with empty callback");
 			return false;
 		}
-		loginfo("{}: Adding new test", Utility::PrintForm(input));
+		loginfo("{}: Adding new test", ISerializable::PrintForm(input));
 
-		if (input->GetGenerated() == false)
-		{
-			// we are trying to add an _input that hasn't been generated or regenerated
-			// try the generate it and if it succeeds add the test
-			SessionFunctions::GenerateInput(input, _sessiondata);
-			if (input->GetGenerated() == false)
-				return false;
-		}
 		if (input->GetSequenceLength() == 0)
 			return false;
 
@@ -341,140 +315,93 @@ namespace CommonLib
 			std::unique_lock<std::mutex> guard(_lockqueue);
 			id = _nextid++;
 		}
-		std::shared_ptr<Test> test = _sessiondata->data->CreateForm<Test>();
-		test->SetFlag(Form::FormFlags::DoNotFree);
+		Ref<Execution> test = _data->CreateForm<Execution>();
+		test->SetFlag(ISerializable::SerializableFlags::DoNotFree);
 		test->Init(callback, id);
-		if (test->_exitreason & Test::ExitReason::InitError) {
-			_sessiondata->data->DeleteForm(test);
+		if (test->_exitreason & Execution::ExitReason::InitError) {
+			_data->DeleteForm(test);
 			return false;
 		}
 		test->_running = false;
 		test->_input = input;
-		//input->test = test;
-		test->_itr = test->_input.lock()->begin();
-		test->_itrend = test->_input.lock()->end();
 		test->_reactiontime = {};
-		test->_output.reset();
-		if (replay)
-			test->_skipExclusionCheck = true;
+		test->_output.clear();
+		test->_output.shrink_to_fit();
 
 		bool stateerror = false;
-		test->_cmdArgs = Lua::GetCmdArgs(std::bind(&Oracle::GetCmdArgs, _oracle, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3), test, stateerror, replay);
-		if (_oracle->GetOracletype() == Oracle::PUTType::Script)
-			test->_scriptArgs = Lua::GetScriptArgs(std::bind(&Oracle::GetScriptArgs, _oracle, std::placeholders::_1, std::placeholders::_2), test, stateerror);
+		//if (_oracle->GetOracletype() == Oracle::PUTType::Script)
+		//	test->_scriptArgs = Lua::GetScriptArgs(std::bind(&Oracle::GetScriptArgs, _oracle, std::placeholders::_1, std::placeholders::_2), test, stateerror);
 		if (stateerror) {
-			logcritical("Add Test cannot be completed, as the calling thread lacks a lua context.");
-			_sessiondata->data->DeleteForm(test);
+			logcritical("Add Execution cannot be completed, as the calling thread lacks a lua context.");
+			_data->DeleteForm(test);
 			return false;
 		}
 		{
 			std::unique_lock<std::mutex> guard(_lockqueue);
 			if (bypass)
-				_waitingTests.push_front(test);
+				_waitingExecutions.push_front(test);
 			else
-				_waitingTests.push_back(test);
+				_waitingExecutions.push_back(test);
 		}
 		_waitforjob.notify_all();
 		_startingLockCond.notify_all();
-		profileDebug(TimeProfilingDebug, "");
-		loginfo("{}: Finished adding new test", Utility::PrintForm(input));
+		PROF_3(TimeProfiling, "");
+		LOG_1("{}: Finished adding new test", ISerializable::PrintForm(input));
 		return true;
 	}
 
-	void ExecutionHandler::InitTests()
+	void ExecutionHandler::InitExecutions()
 	{
-		while (_waitingTestsExec.size() < _populationSize && _waitingTests.size() > 0) {
-			std::shared_ptr<Test> test;
+		while (_waitingExecutionsExec.size() < _populationSize && _waitingExecutions.size() > 0) {
+			Ref<Execution> exec;
 			{
 				std::unique_lock<std::mutex> guard(_lockqueue);
-				if (_waitingTests.size() > 0) {
-					test = _waitingTests.front();
-					_waitingTests.pop_front();
+				if (_waitingExecutions.size() > 0) {
+					exec = _waitingExecutions.front();
+					_waitingExecutions.pop_front();
 				} else
 					return;
 			}
-			test->PrepareForExecution();
+			exec->PrepareForExecution();
 			// if we cannot initialize pipes and status just call callback and be done with it
-			if (test->_exitreason & Test::ExitReason::InitError) {
-				if (auto ptr = test->_input.lock(); ptr) {
-					ptr->_hasfinished = true;
-					ptr->test = test;
-				} else {
-					logwarn("ptr invalid");
-				}
-				_threadpool->AddTask(test->_callback);
-				logdebug("test cannot be initialized");
+			if (exec->_exitreason & Execution::ExitReason::InitError) {
+				_threadpool->AddTask(exec->_callback);
+				LOG_3("test cannot be initialized");
 				return;
 			}
 			{
 				std::unique_lock<std::mutex> guard(_lockqueue);
-				_waitingTestsExec.push_back(test);
+				_waitingExecutionsExec.push_back(exec);
 			}
 		}
 	}
 
-	void ExecutionHandler::InitTestsLockFree()
+	void ExecutionHandler::InitExecutionsLockFree()
 	{
-		while (_waitingTestsExec.size() < _populationSize && _waitingTests.size() > 0) {
-			std::shared_ptr<Test> test = _waitingTests.front();
-			_waitingTests.pop_front();
-			test->PrepareForExecution();
+		while (_waitingExecutionsExec.size() < _populationSize && _waitingExecutions.size() > 0) {
+			Ref<Execution> exec = _waitingExecutions.front();
+			_waitingExecutions.pop_front();
+			exec->PrepareForExecution();
 			// if we cannot initialize pipes and status just call callback and be done with it
-			if (test->_exitreason & Test::ExitReason::InitError) {
-				if (auto ptr = test->_input.lock(); ptr) {
-					ptr->_hasfinished = true;
-					ptr->test = test;
-				} else {
-					logwarn("ptr invalid");
-				}
-				_threadpool->AddTask(test->_callback);
-				logdebug("test cannot be initialized");
+			if (exec->_exitreason & Execution::ExitReason::InitError) {
+				_threadpool->AddTask(exec->_callback);
+				LOG_3("test cannot be initialized");
 				return;
 			}
-			_waitingTestsExec.push_back(test);
+			_waitingExecutionsExec.push_back(exec);
 		}
 	}
 
-	bool ExecutionHandler::StartExecution(std::shared_ptr<Execution> exec)
+	bool ExecutionHandler::StartExecution(Ref<Execution> exec)
 	{
-		StartProfilingDebug;
-		// everything that has less than 50 list entries is very likely to be already run when for 
-		// for instance using delta debugging, so just check again to be sure we haven't run it already
-		if (auto ptr = test->_input.lock(); test->_skipExclusionCheck == false && ptr && ptr->GetSequenceLength() <= 50)
-		{
-			FormID prefixID = 0;
-			if (_sessiondata->_excltree->HasPrefix(ptr, prefixID) && prefixID != 0)
-			{
-				auto prefix = _sessiondata->data->LookupFormID<Input>(prefixID);
-				if (prefix)
-				{
-					prefix->DeepCopy(ptr);
-					auto callback = test->_callback;
-					test->InValidatePreExec();
-					prefix->test->DeepCopy(test);
-					test->_callback = callback;
-					test->_skipOracle = true;
-					ptr->test = test;
-					ptr->_hasfinished = true;
-					_threadpool->AddTask(test->_callback);
-					logdebug("test is duplicate");
-					ptr->SetFlag(Input::Flags::Duplicate);
-					profileDebug(TimeProfilingDebug, "");
-					_sessiondata->IncGeneratedWithPrefix();
-					// inform generation that an input has finished if applicable
-					if (!ptr->HasFlag(Input::Flags::GeneratedDeltaDebugging))
-						_sessiondata->GetCurrentGeneration()->FailGeneration(1);
-					return false;
-				}
-			}
-		}
+		StartProfiling;
 
-		logdebug("start test {}", uintptr_t(test.get()));
+		LOG_3("start test {}", uintptr_t(exec.get()));
 		// start test
 		// if successful: add test to list of active tests and update _currentTests
 		// give test its first _input on startup
 		// if unsuccessful: report error and complete test-case as failed
-		if (!Processes::StartPUTProcess(test, _oracle->path().string(), test->_cmdArgs))
+		if (!Processes::StartPUTProcess(exec, _oracle->path().string(), test->_cmdArgs))
 		{
 			test->_exitreason = Test::ExitReason::InitError;
 			SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::InitError);
@@ -743,7 +670,7 @@ namespace CommonLib
 		if (_stale) {
 			// time handler has been stale
 			std::chrono::nanoseconds stalediff = std::chrono::steady_clock::now() - _lastExec;
-			auto itr = _runningTests.begin();
+			auto itr = _runningExecutions.begin();
 			while (itr != _runningTests.end()) {
 				// account for total timeout
 				(*itr)->_timeouttime += stalediff;
@@ -754,16 +681,16 @@ namespace CommonLib
 			_stale = false;
 		}
 
-		_handleTests.resize(_maxConcurrentTests);
+		_handleExecutions.resize(_maxConcurrentExecutions);
 		int32_t tohandle = 0;
 
 		auto settings = _settings;
 
-		logdebug("Entering loop");
+		LOG_1("Entering loop");
 		int32_t newtests = 0;
-		while (_stopHandler == false || _finishtests || stoken->stop_requested() == false) {
+		while (_stopHandler == false || _finishexecutions || stoken->stop_requested() == false) {
 			StartProfiling;
-			logdebug2("find new tests");
+			LOG_3("find new tests");
 			_lastExec = std::chrono::steady_clock::now();
 			_tstatus = ExecHandlerStatus::MainLoop;
 			if (_freeze)
@@ -773,9 +700,9 @@ namespace CommonLib
 				if (_frozen)
 				{
 					_frozen = false;
-					for (auto tst : _stoppingTests)
-						StopTest(tst);
-					_stoppingTests.clear();
+					for (auto tst : _stoppingExecutions)
+						StopExecution(tst);
+					_stoppingExecutions.clear();
 				}
 			}
 
@@ -784,12 +711,12 @@ namespace CommonLib
 			lasttime = time;
 			time = std::chrono::steady_clock::now();  // record the enter time
 			diff = std::chrono::duration_cast<std::chrono::nanoseconds>(time - lasttime);
-			logdebug2("time diff: {}ns", diff.count());
+			LOG_3("time diff: {}ns", diff.count());
 			// when applying timeouts we must take the timedifference between cycles into account
 			// if we are simply slower in computation
 
 			// exit condition wait until tests have finished
-			if (_currentTests == 0 && _stopHandler == true && _finishtests == true)
+			if (_currentExecutions == 0 && _stopHandler == true && _finishexecutions == true)
 			{
 				loginfo("Finished all tests -> Exiting Handler");
 				_tstatus = ExecHandlerStatus::Exitted;
@@ -799,15 +726,15 @@ namespace CommonLib
 			// get tests to handle this round
 			{
 				tohandle = 0;
-				Utility::SpinLock guard(_runningTestsFlag);
-				auto itr = _runningTests.begin();
-				while (itr != _runningTests.end() && tohandle < _maxConcurrentTests) {
+				Spinlock guard(_runningExecutionsFlag);
+				auto itr = _runningExecutions.begin();
+				while (itr != _runningExecutions.end() && tohandle < _maxConcurrentExecutions) {
 					auto ptr = *itr;
 					if (ptr->_running == false) {
-						itr = _runningTests.erase(itr);
+						itr = _runningExecutions.erase(itr);
 						continue;
 					} else {
-						_handleTests[tohandle] = ptr;
+						_handleExecutions[tohandle] = ptr;
 						tohandle++;
 					}
 					itr++;
@@ -816,57 +743,55 @@ namespace CommonLib
 
 			// check if we are running tests, if not wait until we are given one to run
 			// if we found some above it was started and this should be above 0
-			if (!settings->fixes.disableExecHandlerSleep && _currentTests == 0 && tohandle == 0) {
-				logdebug2("no tests active -> wait for new tests");
+			if (!settings->Execution_DisableExecutionHandlerSleep() && _currentExecutions == 0 && tohandle == 0) {
+				LOG_3("no tests active -> wait for new tests");
 				std::unique_lock<std::mutex> guard(_lockqueue);
 				_tstatus = ExecHandlerStatus::Waiting;
-				_waitforjob.wait_for(guard, std::chrono::milliseconds(200), [this] { return !_runningTests.empty() || !_waitingTests.empty() || !_waitingTestsExec.empty() || _stopHandler; });
-				if (_stopHandler && _finishtests == false) {
-					profileW(TimeProfiling, "Round");
+				_waitforjob.wait_for(guard, std::chrono::milliseconds(200), [this] { return !_runningExecutions.empty() || !_waitingExecutions.empty() || !_waitingExecutionsExec.empty() || _stopHandler; });
+				if (_stopHandler && _finishexecutions == false) {
+					PROF_3(TimeProfiling, "Round");
 					break;
 				} else {
-					profileW(TimeProfiling, "Round");
+					
+					PROF_3(TimeProfiling, "Round");
 					continue;
 				}
 			}
-			logdebug2("Handling running tests: {}", _currentTests.load());
+			LOG_3("Handling running executions: {}", _currentExecutions.load());
 
 			for (int32_t i = 0; i < tohandle; i++) {
 				if (stoken->stop_requested()) {
 					return;
 				}
 				_tstatus = ExecHandlerStatus::HandlingTests;
-				auto ptr = _handleTests[i];
-				logdebug2("Handling test {}", ptr->_identifier);
+				auto ptr = _handleExecutions[i];
+				LOG_3("Handling execution {}", ptr->_identifier);
 				if (ptr->PipeError())
 				{
 					ptr->KillProcess();
-					ptr->_exitreason = Test::ExitReason::Pipe;
-					SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::Pipe);
-					goto TestFinished;
+					ptr->_exitreason = Execution::ExitReason::Pipe;
+					goto ExecutionFinished;
 				}
 				// read _output accumulated in the mean-time
 				// if process has ended there still may be something left over to read anyway
-				ptr->_output += ptr->ReadOutput();
-				logdebug2("Read Output {}", ptr->_identifier);
+				ptr->_output += ptr->ReceiveOutput();
+				LOG_3("Read Output {}", ptr->_identifier);
 				// check for running
 				if (ptr->IsRunning() == false) {
 					// test has finished. Get exit code and check end conditions
-					ptr->_exitreason = Test::ExitReason::Natural;
-					SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::Natural);
-					goto TestFinished;
+					ptr->_exitreason = Execution::ExitReason::Natural;
+					goto ExecutionFinished;
 				}
 				// check for memory consumption
-				if (settings->tests.maxUsedMemory != 0) {
+				if (settings->Execution_MaxUsedMemory() != 0) {
 					// memory limitation enabled
 
-					if (ptr->GetMemoryConsumption() > settings->tests.maxUsedMemory) {
+					if (ptr->GetMemoryConsumption() > settings->Execution_MaxUsedMemory()) {
 						_tstatus = ExecHandlerStatus::KillingProcessMemory;
 						ptr->KillProcess();
 						// process killed, now set flags for oracle
-						ptr->_exitreason = Test::ExitReason::Memory;
-						SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::Memory);
-						goto TestFinished;
+						ptr->_exitreason = Execution::ExitReason::Memory;
+						goto ExecutionFinished;
 					}
 				}
 				// check for fragment completion
@@ -876,57 +801,53 @@ namespace CommonLib
 					bool error = false; 
 					// iff writenext and error flag are false the last fragment has been completed
 					// otherwise it just couldn't be written
-					if (ptr->WriteNext(error) == false && error == false && settings->tests.use_fragmenttimeout && std::chrono::duration_cast<std::chrono::microseconds>(time - ptr->_lasttime).count() > settings->tests.fragmenttimeout) {
-						ptr->_exitreason = Test::ExitReason::Natural | Test::ExitReason::LastInput;
-						SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::Natural);
-						SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::LastInput);
-						goto TestFinished;
+					if (ptr->SendNext(error) == false && error == false && settings->Execution_UseFragmentTimeout() && std::chrono::duration_cast<std::chrono::microseconds>(time - ptr->_lasttime) > settings->Execution_FragmentTimeout()) {
+						ptr->_exitreason = Execution::ExitReason::Natural | Execution::ExitReason::LastInput;
+						goto ExecutionFinished;
 					}
 				}
 				if (stoken->stop_requested()) {
 					return;
 				}
-				logdebug2("Checked Input {}", ptr->_identifier);
+				LOG_3("Checked Input {}", ptr->_identifier);
 				// compute timeouts
-				if (_enableFragments && settings->tests.use_fragmenttimeout) {
+				if (_enableFragments && settings->Execution_UseFragmentTimeout()) {
 					difffrag = std::chrono::duration_cast<std::chrono::microseconds>(time - ptr->_lasttime);
-					if (difffrag.count() > settings->tests.fragmenttimeout) {
+					if (difffrag > settings->Execution_FragmentTimeout()) {
 						_tstatus = ExecHandlerStatus::KillingProcessTimeout;
 						ptr->KillProcess();
-						ptr->_exitreason = Test::ExitReason::FragmentTimeout;
-						SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::FragmentTimeout);
-						goto TestFinished;
+						ptr->_exitreason = Execution::ExitReason::FragmentTimeout;
+						goto ExecutionFinished;
 					}
 				}
-				if (settings->tests.use_testtimeout) {
+				if (settings->Execution_UseTimeout()) {
 					difffrag = std::chrono::duration_cast<std::chrono::microseconds>(time - ptr->_starttime);
-					if (difffrag.count() > settings->tests.testtimeout) {
+					if (difffrag.count() > settings->Execution_Timeout()) {
 						_tstatus = ExecHandlerStatus::KillingProcessTimeout;
 						ptr->KillProcess();
-						ptr->_exitreason = Test::ExitReason::Timeout;
-						SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::Timeout);
-						goto TestFinished;
+						ptr->_exitreason = Execution::ExitReason::Timeout;
+						goto ExecutionFinished;
 					}
 				}
-				goto TestRunning;
-	TestFinished:
+				goto ExecutionRunning;
+	ExecutionFinished:
 				if (stoken->stop_requested())
 					return;
 				{
 					_tstatus = ExecHandlerStatus::StoppingTest;
 					ptr->_running = false;
-					logdebug2("Test {} has ended", ptr->_identifier);
+					LOG_3("Test {} has ended", ptr->_identifier);
 					// if not frozen, or if it is frozen but we are waiting for test completion, stop test
-					if (!_frozen || _frozen && _freeze_waitfortestcompletion)
-						StopTest(ptr);
+					if (!_frozen || _frozen && _freeze_waitforexecutioncompletion)
+						StopExecution(ptr);
 					// otherwise save test to stop it later
 					else {
 						std::unique_lock<std::mutex> guard(_freezelock);
-						_stoppingTests.push_back(ptr);
+						_stoppingExecutions.push_back(ptr);
 					}
 					continue;
 				}
-	TestRunning:;
+	ExecutionRunning:;
 			}
 
 			// calculate the difference between the cycle period and what we used doing the cycle
@@ -941,8 +862,8 @@ namespace CommonLib
 				steady += std::chrono::nanoseconds((abs(sleep.count()) / _waittimeL) * _waittimeL);
 			}
 			// go to sleep until the next period.
-			logdebug("sleeping for {} ns", sleep.count());
-			profileW(TimeProfiling, "Round");
+			LOG_3("sleeping for {} ns", sleep.count());
+			PROF_2(TimeProfiling, "Round");
 			if (sleep > 0ns && sleep < _waittime) {
 				_tstatus = ExecHandlerStatus::Sleeping;
 				std::this_thread::sleep_for(sleep);
@@ -953,10 +874,10 @@ namespace CommonLib
 	//KillRunningTests:
 
 		// kill all running tests
-		for (auto ptr : _runningTests) {
+		for (auto ptr : _runningExecutions) {
 				ptr->KillProcess();
 		}
-		_runningTests.clear();
+		_runningExecutions.clear();
 	
 	ExitHandler:
 		// mark thread as inactive
@@ -975,14 +896,14 @@ namespace CommonLib
 		}
 	}
 
-	void ExecutionHandler::Freeze(bool waitfortestcompletion)
+	void ExecutionHandler::Freeze(bool waitforexecutioncompletion)
 	{
 		loginfo("Freezing execution...");
-		_freeze_waitfortestcompletion = waitfortestcompletion;
+		_freeze_waitforexecutioncompletion = waitforexecutioncompletion;
 		//if (_sessiondata->GetGenerationEnding())
 		//	_freeze_waitfortestcompletion = true;
 		_freeze = true;
-		while ((_frozen == false || _freeze_waitfortestcompletion == true && WaitingTasks() > 0) && _active == true)
+		while ((_frozen == false || _freeze_waitforexecutioncompletion == true && WaitingTasks() > 0) && _active == true)
 			;
 		loginfo("Frozen execution.");
 	}
@@ -1000,19 +921,19 @@ namespace CommonLib
 		loginfo("Resumed execution.");
 	}
 
-	int32_t ExecutionHandler::GetWaitingTests()
+	int32_t ExecutionHandler::GetWaitingExecutions()
 	{
-		return (int32_t)_waitingTests.size();
+		return (int32_t)_waitingExecutions.size();
 	}
 
-	int32_t ExecutionHandler::GetInitializedTests()
+	int32_t ExecutionHandler::GetInitializedExecutions()
 	{
-		return (int32_t)_waitingTestsExec.size();
+		return (int32_t)_waitingExecutionsExec.size();
 	}
 
-	int32_t ExecutionHandler::GetRunningTests()
+	int32_t ExecutionHandler::GetRunningExecutions()
 	{
-		return (int32_t)_runningTests.size();
+		return (int32_t)_runningExecutions.size();
 	}
 
 	int32_t ExecutionHandler::GetStoppingExecutions()
@@ -1030,7 +951,7 @@ namespace CommonLib
 		std::unique_lock<std::mutex> guardstart(_startingLock);
 		_waitingExecutions.clear();
 		while (!_waitingExecutionsExec.empty()) {
-			std::shared_ptr<Test> exec = _waitingExecutionsExec.front();
+			Ref<Execution> exec = _waitingExecutionsExec.front();
 			_waitingExecutionsExec.pop_front();
 			exec->InValidatePreExec();
 		}
@@ -1048,7 +969,7 @@ namespace CommonLib
 			}
 		}
 		while (!_startingExecutions.empty()) {
-			std::shared_ptr<Test> exec = _startingExecutions.front();
+			Ref<Execution> exec = _startingExecutions.front();
 			_startingExecutions.pop();
 			exec->InValidatePreExec();
 
@@ -1083,66 +1004,76 @@ namespace CommonLib
 		SAVE_WRITE(buffer, bool, _cleared);
 		SAVE_WRITE(buffer, uint64_t, _nextid);
 		SAVE_WRITE(buffer, bool, _active);
-		
+		SAVE_WRITE(buffer, int32_t, _maxConcurrentExecutions);
+		SAVE_WRITE(buffer, size_t, _waitingExecutions.size());
+		for (auto exec : _waitingExecutions) {
+			if (exec->HasFlag(ISerializable::SerializableFlags::Deleted) == false) {
+				SAVE_WRITE(buffer, FormID, exec->GetFormID());
+			} else
+				SAVE_WRITE(buffer, FormID, 0);
+		}
+		SAVE_WRITE(buffer, size_t, _waitingExecutionsExec.size());
+		for (auto exec : _waitingExecutionsExec) {
+			if (exec->HasFlag(ISerializable::SerializableFlags::Deleted) == false) {
+				SAVE_WRITE(buffer, FormID, exec->GetFormID());
+			} else
+				SAVE_WRITE(buffer, FormID, 0);
+		}
+		SAVE_WRITE(buffer, size_t, _stoppingExecutions.size());
+		for (auto exec : _stoppingExecutions) {
+			if (exec->HasFlag(ISerializable::SerializableFlags::Deleted) == false) {
+				SAVE_WRITE(buffer, FormID, exec->GetFormID());
+			} else
+				SAVE_WRITE(buffer, FormID, 0);
+		}
+		SAVE_WRITE(buffer, size_t, _runningExecutions.size());
+		for (auto exec : _runningExecutions) {
+			if (exec->HasFlag(ISerializable::SerializableFlags::Deleted) == false) {
+				SAVE_WRITE(buffer, FormID, exec->GetFormID());
+			} else
+				SAVE_WRITE(buffer, FormID, 0);
+		}
 
-		Buffer::Write(classversion, buffer, offset);
-		Form::WriteData(buffer, offset, length);
-		Buffer::Write(_enableFragments, buffer, offset);
-		Buffer::Write(_waittimeL, buffer, offset);
-		Buffer::Write(_cleared, buffer, offset);
-		Buffer::Write(_nextid, buffer, offset);
-		Buffer::Write(_active, buffer, offset);
-		Buffer::Write(_maxConcurrentTests, buffer, offset);
-		// _waitingtests
-		// save all tests running and waiting as waiting tests, since we cannot solve external programs
-		Buffer::WriteSize(_waitingTests.size() + _waitingTestsExec.size() + _runningTests.size() + _stoppingTests.size(), buffer, offset);
-		for (auto test : _runningTests) {
-			if (test->HasFlag(Form::FormFlags::Deleted) == false)
-				Buffer::Write(test->GetFormID(), buffer, offset);
-			else
-				Buffer::Write((uint64_t)0, buffer, offset);
-		}
-		for (auto ptr : _stoppingTests) {
-			Buffer::Write(ptr->GetFormID(), buffer, offset);
-		}
-		for (auto test : _waitingTests) {
-			if (test->HasFlag(Form::FormFlags::Deleted) == false)
-				Buffer::Write(test->GetFormID(), buffer, offset);
-			else
-				Buffer::Write((uint64_t)0, buffer, offset);
-		}
-		for (auto test : _waitingTestsExec) {
-			if (test->HasFlag(Form::FormFlags::Deleted) == false)
-				Buffer::Write(test->GetFormID(), buffer, offset);
-			else
-				Buffer::Write((uint64_t)0, buffer, offset);
-		}
 		return true;
 	}
 
-	bool ExecutionHandler::ReadData(std::istream* buffer, size_t& offset, size_t length, LoadResolver* resolver)
+	bool ExecutionHandler::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 	{
 		SetChanged();
-		ClearTests();
+		ClearExecutions();
 		if (_loadData)
 			delete _loadData;
 		_loadData = new LoadData();
-		int32_t version = Buffer::ReadInt32(buffer, offset);
-		switch (version) {
+
+		ISerializable::ReadData(buffer, resolver);
+
+		int32_t vers = buffer.Read<uint32_t>();
+		switch (vers) {
 		case 0x1:
 			{
-				Form::ReadData(buffer, offset, length, resolver);
-				_enableFragments = Buffer::ReadBool(buffer, offset);
-				_waittimeL = Buffer::ReadInt64(buffer, offset);
+				_enableFragments = buffer.Read<bool>();
+				_waittimeL = buffer.Read<int64_t>();
 				_waittime = std::chrono::nanoseconds(_waittimeL);
-				_cleared = Buffer::ReadBool(buffer, offset);
-				_nextid = Buffer::ReadUInt64(buffer, offset);
-				_active = Buffer::ReadBool(buffer, offset);
-				_maxConcurrentTests = Buffer::ReadInt32(buffer, offset);
-				size_t len = Buffer::ReadSize(buffer, offset);
+				_cleared = buffer.Read<bool>();
+				_nextid = buffer.Read<uint64_t>();
+				_active = buffer.Read<bool>();
+				_maxConcurrentExecutions = buffer.Read<int32_t>();
+				// waiting tests
+				size_t len = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)len; i++)
-					_loadData->ids.push_back(Buffer::ReadUInt64(buffer, offset));
-				// this will always have changed so we can just set to changed from the get go
+					_loadData->ids.push_back(buffer.Read<FormID>());
+				// waiting tests exec
+				len = buffer.Read<size_t>();
+				for (int32_t i = 0; i < (int32_t)len; i++)
+					_loadData->ids.push_back(buffer.Read<FormID>());
+				// stopping tests
+				len = buffer.Read<size_t>();
+				for (int32_t i = 0; i < (int32_t)len; i++)
+					_loadData->ids.push_back(buffer.Read<FormID>());
+				// running tests
+				len = buffer.Read<size_t>();
+				for (int32_t i = 0; i < (int32_t)len; i++)
+					_loadData->ids.push_back(buffer.Read<FormID>());
 				return true;
 			}
 			break;
@@ -1158,46 +1089,27 @@ namespace CommonLib
 	void ExecutionHandler::InitializeLate(LoadResolver* resolver)
 	{
 		if (_loadData) {
-			resolver->current = "ExecutionHandler Late";
+			resolver->SetCurrent("ExecutionHandler Late");
 			bool stateerror = false;
-			_sessiondata = resolver->_data->CreateForm<SessionData>();
-			_session = resolver->_data->CreateForm<Session>();
-			_settings = resolver->_data->CreateForm<Settings>();
-			_threadpool = resolver->_data->CreateForm<TaskController>();
-			_oracle = resolver->_data->CreateForm<Oracle>();
+			_settings = resolver->GetSettings();
+			_threadpool = resolver->GetTaskController();
 			for (int32_t i = 0; i < (int32_t)_loadData->ids.size(); i++) {
-				if (!CmdArgs::_clearTasks) {
+				if (!_settings->ResetTasks()) {
 					if (_loadData->ids[i] != 0) {
-						auto test = resolver->ResolveFormID<Test>(_loadData->ids[i]);
-						if (test->HasFlag(Form::FormFlags::DoNotFree) == false)
-							test->SetFlag(Form::FormFlags::DoNotFree);
-						test->Init(test->_callback, test->_identifier);
-						// since we found a test we still need to execute, we need to make sure that our _input contains a valid _input sequence
-						// and regenerate it if not
-						if (auto ptr = test->_input.lock(); ptr) {
-							resolver->AddRegeneration(ptr->GetFormID());
-							/*if (!ptr->test)
-											ptr->test = test;
-										if (ptr->GetGenerated() == false)
-											SessionFunctions::GenerateInput(ptr, this->_sessiondata);
-										std::shared_ptr<Input> tmp = resolver->ResolveFormID<Input>(ptr->GetParentID());
-										while (tmp) {
-											tmp->FreeMemory();
-											if (tmp->derive)
-												tmp->derive->FreeMemory();
-											tmp = resolver->ResolveFormID<Input>(tmp->GetParentID());
-										}*/
-						}
-						test->_cmdArgs = Lua::GetCmdArgs(std::bind(&Oracle::GetCmdArgs, _oracle, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3), test, stateerror, false);
-						if (_oracle->GetOracletype() == Oracle::PUTType::Script)
-							test->_scriptArgs = Lua::GetScriptArgs(std::bind(&Oracle::GetScriptArgs, _oracle, std::placeholders::_1, std::placeholders::_2), test, stateerror);
-						_waitingTests.push_back(test);
+						auto form = resolver->ResolveFormID(_loadData->ids[i]);
+						Ref<Execution> exec = form != nullptr ? form->As<Execution>() : nullptr;
+						if (!exec)
+							continue;
+						if (exec-> HasFlag(ISerializable::SerializableFlags::DoNotFree) == false)
+							exec->SetFlag(ISerializable::SerializableFlags::DoNotFree);
+						exec->Init(exec->_callback, exec->_identifier);
+						_waitingExecutions.push_back(exec);
 					} else
 						logcritical("ExecutionHandler::Load cannot resolve test");
 				}
 			}
 			// make the first batch of tests ready for execution
-			InitTests();
+			InitExecutions();
 			if (_active) {
 				_active = false;
 			}
@@ -1216,7 +1128,7 @@ namespace CommonLib
 
 	void ExecutionHandler::ClearChanged()
 	{
-		Form::ClearChanged();
+		ISerializable::ClearChanged();
 		SetChanged();
 	}
 
@@ -1229,152 +1141,5 @@ namespace CommonLib
 	ExecHandlerStatus ExecutionHandler::GetThreadStatus()
 	{
 		return _tstatus;
-	}
-
-
-
-	namespace Functions
-	{
-		void ExecInitTestsCallback::Run()
-		{
-			_sessiondata->_exechandler->InitTests();
-		}
-
-		std::shared_ptr<BaseFunction> ExecInitTestsCallback::DeepCopy()
-		{
-			auto ptr = std::make_shared<ExecInitTestsCallback>();
-			ptr->_sessiondata = _sessiondata;
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
-
-		bool ExecInitTestsCallback::ReadData(std::istream*, size_t&, size_t, LoadResolver* resolver)
-		{
-			// get id of saved controller and resolve link
-			if (CmdArgs::_clearTasks == false) {
-				resolver->AddTask([this, resolver]() {
-					this->_sessiondata = resolver->_data->CreateForm<SessionData>();
-				});
-			}
-			return true;
-		}
-
-		bool ExecInitTestsCallback::ReadData(unsigned char*, size_t&, size_t, LoadResolver* resolver)
-		{
-			// get id of saved controller and resolve link
-			if (CmdArgs::_clearTasks == false) {
-				resolver->AddTask([this, resolver]() {
-					this->_sessiondata = resolver->_data->CreateForm<SessionData>();
-				});
-			}
-			return true;
-		}
-
-		bool ExecInitTestsCallback::WriteData(std::ostream* buffer, size_t& offset)
-		{
-			BaseFunction::WriteData(buffer, offset);
-			return true;
-		}
-
-		unsigned char* ExecInitTestsCallback::GetData(size_t& size)
-		{
-			unsigned char* buffer = new unsigned char[GetLength()];
-			size_t offset = 0;
-			Buffer::Write(GetType(), buffer, offset);
-			size = GetLength();
-			return buffer;
-		}
-
-		size_t ExecInitTestsCallback::GetLength()
-		{
-			return BaseFunction::GetLength();
-		}
-
-		void ExecInitTestsCallback::Dispose()
-		{
-			_sessiondata.reset();
-		}
-
-		std::shared_ptr<BaseFunction> ExecInitTestsCallback::CreateFull(std::shared_ptr<SessionData> sessiondata)
-		{
-			auto ptr = std::make_shared<ExecInitTestsCallback>();
-			ptr->_sessiondata = sessiondata;
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
-
-		void WriteTestInputCallback::Run()
-		{
-			if (_test && data != nullptr)
-			{
-				size_t offset = 0;
-				size_t written = 1;
-				while (written != 0 && length > 0) {
-					written = _test->Write(data, offset, length);
-					// update write information
-					offset += written;
-					length -= written;
-					if (written == -1) {
-						break;
-					} else if (length <= 0) {
-						break;
-					}
-				}
-				if (data != nullptr) {
-					delete[] data;
-					data = nullptr;
-				}
-			}
-			else if (data != nullptr)
-			{
-				delete[] data;
-				data = nullptr;
-			}
-		}
-
-		std::shared_ptr<BaseFunction> WriteTestInputCallback::DeepCopy()
-		{
-			// not copyable
-			auto ptr = std::make_shared<WriteTestInputCallback>();
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
-
-		bool WriteTestInputCallback::ReadData(std::istream*, size_t&, size_t, LoadResolver*)
-		{
-			_test = {};
-			return true;
-		}
-
-		bool WriteTestInputCallback::ReadData(unsigned char*, size_t&, size_t, LoadResolver*)
-		{
-			_test = {};
-			return true;
-		}
-
-		bool WriteTestInputCallback::WriteData(std::ostream* buffer, size_t& offset)
-		{
-			BaseFunction::WriteData(buffer, offset);
-			return true;
-		}
-
-		unsigned char* WriteTestInputCallback::GetData(size_t& size)
-		{
-			unsigned char* buffer = new unsigned char[GetLength()];
-			size_t offset = 0;
-			Buffer::Write(GetType(), buffer, offset);
-			size = GetLength();
-			return buffer;
-		}
-
-		size_t WriteTestInputCallback::GetLength()
-		{
-			return BaseFunction::GetLength();
-		}
-
-		void WriteTestInputCallback::Dispose()
-		{
-			_test.reset();
-			if (data != nullptr)
-				delete[] data;
-			data = nullptr;
-		}
 	}
 }

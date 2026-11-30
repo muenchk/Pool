@@ -26,10 +26,12 @@
 #include "Serializable.h"
 #include "Function.h"
 
-class TaskController;
 
 namespace CommonLib
 {
+	class TaskController;
+	class Settings;
+	class Data;
 
 	struct stop_token
 	{
@@ -63,22 +65,21 @@ namespace CommonLib
 		StoppingTest
 	};
 
-	struct ExecutionHandlerSettings
-	{
-
-	};
-
 	class ExecutionHandler : public ISerializable
 	{
 	private:
 		/// <summary>
 		/// settings of the current session
 		/// </summary>
-		std::shared_ptr<ExecutionHandlerSettings> _settings;
+		Ref<Settings> _settings;
 		/// <summary>
 		/// taskcontroller used to execute callbacks
 		/// </summary>
-		std::shared_ptr<TaskController> _threadpool;
+		Ref<TaskController> _threadpool;
+		/// <summary>
+		/// data
+		/// </summary>
+		Ref<Data> _data;
 		/// <summary>
 		/// maximum amount of concurrently active Executions
 		/// </summary>
@@ -102,15 +103,15 @@ namespace CommonLib
 		/// <summary>
 		/// queue for Executions waiting to be initialized for execution
 		/// </summary>
-		std::deque<std::shared_ptr<Execution>> _waitingExecutions;
+		std::deque<Ref<Execution>> _waitingExecutions;
 		/// <summary>
 		/// queue for Executions waiting to be executed
 		/// </summary>
-		std::deque<std::shared_ptr<Execution>> _waitingExecutionsExec;
+		std::deque<Ref<Execution>> _waitingExecutionsExec;
 		/// <summary>
 		/// list holding currently active Executions
 		/// </summary>
-		std::list<std::shared_ptr<Execution>> _runningExecutions;
+		std::list<Ref<Execution>> _runningExecutions;
 		/// <summary>
 		///  atomic flag for access to _runningExecutions
 		/// </summary>
@@ -118,17 +119,17 @@ namespace CommonLib
 		/// <summary>
 		/// internal vector holding temp references to actively handled Executions
 		/// </summary>
-		std::vector<std::shared_ptr<Execution>> _handleExecutions;
+		std::vector<Ref<Execution>> _handleExecutions;
 		/// <summary>
 		/// Execution currently starting
 		/// </summary>
-		std::queue<std::shared_ptr<Execution>> _startingExecutions;
+		std::queue<Ref<Execution>> _startingExecutions;
 		std::mutex _startingLock;
 		std::condition_variable _startingLockCond;
 		/// <summary>
 		/// list holding stopped Executions while handler is frozen
 		/// </summary>
-		std::list<std::shared_ptr<Execution>> _stoppingExecutions;
+		std::list<Ref<Execution>> _stoppingExecutions;
 		/// <summary>
 		/// synchronises access to all top-level functions, including start, stop, wait
 		/// </summary>
@@ -264,7 +265,7 @@ namespace CommonLib
 		ExecutionHandler();
 		virtual ~ExecutionHandler();
 
-		void Init(std::shared_ptr<TaskController> threadpool, int32_t maxConcurrentExecutions);
+		void Init(Ref<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions);
 
 		static ExecutionHandler* GetSingleton();
 
@@ -331,7 +332,7 @@ namespace CommonLib
 		/// <param name="input">The input to run the Execution on</param>
 		/// <param name="callback">called after the Execution has been finished</param>
 		/// <param name="bypass">Bypass queue and start as soon as possible</param>
-		bool AddTest(std::shared_ptr<IInput> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass = false, bool replay = false);
+		bool AddTest(Ref<IInput> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass = false, bool replay = false);
 
 		void InitExecutions();
 
@@ -383,7 +384,7 @@ namespace CommonLib
 
 		size_t GetDataSize() override;
 		bool WriteData(Buffer::ArrayBuffer& buffer) override;
-		bool ReadData(std::istream* buffer, size_t& offset, size_t length, LoadResolver* resolver) override;
+		bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
 		/// <summary>
 		/// Early initialiazation pass [is executed once all forms have been loaded
 		/// </summary>
@@ -405,7 +406,7 @@ namespace CommonLib
 		inline static bool _registeredFactories = false;
 		static void RegisterFactories();
 
-		void Delete(Data*) override;
+		void Delete() override;
 		/// <summary>
 		/// clears all internals and releases shared pointers
 		/// DO NOT CALL BEFORE WAITING ON HANDLER!

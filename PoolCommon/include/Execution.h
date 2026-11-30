@@ -6,8 +6,9 @@
 #pragma once
 
 #include "Function.h"
-#include "Serializable.h"
+#include "Executable.h"
 #include "Input.h"
+#include "CommandLineArgs.h"
 
 namespace CommonLib
 {
@@ -124,10 +125,11 @@ namespace CommonLib
 		/// called after the test has been finished
 		/// </summary>
 		std::shared_ptr<Functions::BaseFunction> _callback;
+		
 		/// <summary>
 		/// command line args for the test
 		/// </summary>
-		std::string _cmdArgs;
+		CommandLineArgs _cmdArgs;
 		/// <summary>
 		/// stdin arguments for scripts
 		/// </summary>

@@ -36,6 +36,9 @@ namespace CommonLib
 
 	typedef uint64_t EnumType;
 
+	template <class T>
+	class Ref;
+
 	class ISerializable
 	{
 	private:
@@ -77,6 +80,11 @@ namespace CommonLib
 
 	public:
 		/// <summary>
+		/// Returns the display name of the form
+		/// </summary>
+		/// <returns></returns>
+		virtual std::string GetName() { return ""; }
+		/// <summary>
 		/// returns the total size of the fields with static size
 		/// </summary>
 		/// <returns></returns>
@@ -112,7 +120,7 @@ namespace CommonLib
 		/// </summary>
 		/// <param name="data"></param>
 		/// <returns></returns>
-		virtual bool CanDelete() = 0;
+		virtual bool CanDelete() { return true; }
 		/// <summary>
 		/// returns whether the form has been marked deleted
 		/// </summary>
@@ -206,28 +214,6 @@ namespace CommonLib
 		virtual void ClearChanged();
 		virtual bool HasChanged();
 
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
-		T* As()
-		{
-			if (T::GetTypeStatic() == GetType())
-				return dynamic_cast<T*>(this);
-			else
-				return nullptr;
-		}
-
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
-		static std::string PrintForm(std::shared_ptr<T> form)
-		{
-			auto GetHex = [](uint64_t val) {
-				std::stringstream ss;
-				ss << std::hex << val;
-				return ss.str();
-			};
-			if (!form)
-				return "None";
-			return std::string("[") + typeid(T).name() + "<" + GetHex(form->GetFormID()) + ">]";
-		}
-
 
 #pragma region Ref Counting
 	public:
@@ -257,6 +243,44 @@ namespace CommonLib
 		mutable std::atomic<std::size_t> count_{ 0 };
 
 	#pragma endregion
+
+	public:
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		T* As()
+		{
+			if (T::GetTypeStatic() == GetType())
+				return dynamic_cast<T*>(this);
+			else
+				return nullptr;
+		}
+
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		static std::string PrintForm(T* form)
+		{
+			auto GetHex = [](uint64_t val) {
+				std::stringstream ss;
+				ss << std::hex << val;
+				return ss.str();
+			};
+			if (!form)
+				return "None";
+			if (form->use_count() == 0)
+				return std::string("[") + typeid(T).name() + "<" + form->GetName() + "><" + GetHex(form->GetFormID()) + ">]";
+		}
+
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		static std::string PrintForm(Ref<T> form)
+		{
+			auto GetHex = [](uint64_t val) {
+				std::stringstream ss;
+				ss << std::hex << val;
+				return ss.str();
+			};
+			if (!form)
+				return "None";
+			if (form->use_count() == 0)
+				return std::string("[") + typeid(T).name() + "<" + form->GetName() + "><" + GetHex(form->GetFormID()) + ">]";
+		}
 	};
 
 	
@@ -535,6 +559,7 @@ namespace CommonLib
 			TaskController = 'TASC',
 			InputSingle = 'INPS',
 			InputMulti = 'INPM',
+			Executable = 'EXE_'
 		};
 	};
 }

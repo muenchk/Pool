@@ -654,7 +654,7 @@ namespace CommonLib
 		auto size = size0x1;
 
 		size += Buffer::ArrayBuffer::GetContainerSize(_reactiontime);
-		size += Buffer::_sizeof(_cmdArgs);
+		size += _cmdArgs.GetDataSize();
 		size += Buffer::_sizeof(_scriptArgs);
 		if (_storeoutput) {
 			size += Buffer::_sizeof(_output);
@@ -679,7 +679,7 @@ namespace CommonLib
 		SAVE_WRITE(buffer, std::chrono::steady_clock::time_point, _lasttime);
 
 		SAVE_WRITE_LIST(buffer, uint64_t, _reactiontime);
-		SAVE_WRITE(buffer, std::string, _cmdArgs);
+		SAVE_WRITE_EXPR(_cmdArgs.WriteData(buffer));
 		SAVE_WRITE(buffer, std::string, _scriptArgs);
 		SAVE_WRITE(buffer, bool, _storeoutput);
 		if (_storeoutput) {
@@ -728,7 +728,7 @@ namespace CommonLib
 					_lasttime = buffer.Read<std::chrono::steady_clock::time_point>();
 
 					_reactiontime = buffer.ReadList<uint64_t>();
-					_cmdArgs = buffer.Read<std::string>();
+					_cmdArgs.ReadData(buffer);
 					_scriptArgs = buffer.Read<std::string>();
 					_storeoutput = buffer.Read<bool>();
 					_output = buffer.Read<std::string>();
@@ -743,7 +743,6 @@ namespace CommonLib
 						_callback = Functions::BaseFunction::Create(abuf, resolver);
 					}
 					_skipOracle = buffer.Read<bool>();
-					_cmdArgs = "";
 				} catch (std::exception& e) {
 					logcritical("Exception in read method: {}", e.what());
 				}
@@ -766,8 +765,7 @@ namespace CommonLib
 		//_executed = 0;
 		//_lastwritten = "";
 		_reactiontime.clear();
-		_cmdArgs.clear();
-		_cmdArgs.shrink_to_fit();
+		_cmdArgs.Clear();
 		_scriptArgs.clear();
 		_scriptArgs.shrink_to_fit();
 		_output.clear();
@@ -791,8 +789,7 @@ namespace CommonLib
 				_output.shrink_to_fit();
 				_scriptArgs.clear();
 				_scriptArgs.shrink_to_fit();
-				_cmdArgs.clear();
-				_cmdArgs.shrink_to_fit();
+				_cmdArgs.Clear();
 			}
 			Unlock();
 		}
@@ -800,14 +797,14 @@ namespace CommonLib
 
 	bool Execution::Freed()
 	{
-		if (_cmdArgs.empty() && _scriptArgs.empty() && _output.empty())
+		if (_scriptArgs.empty() && _output.empty())
 			return true;
 		return false;
 	}
 
 	size_t Execution::MemorySize()
 	{
-		return sizeof(Execution) + _output.size() + _cmdArgs.size() + _scriptArgs.size() + _reactiontime.size() * sizeof(uint64_t) * 2;
+		return sizeof(Execution) + _output.size() + _scriptArgs.size() + _reactiontime.size() * sizeof(uint64_t) * 2;
 	}
 
 	void Execution::DeepCopy(Ref<Execution> other)
