@@ -20,9 +20,20 @@ namespace CommonLib
 
 		std::string _name;
 
+		uint32_t _type;
+
 		void Init();
 
 	public:
+		struct ApplicationType
+		{
+			enum ApplicationTypes
+			{
+				CMD,
+				Script,
+			};
+		};
+
 		virtual size_t GetDataSize();
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 		virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver);
@@ -44,5 +55,8 @@ namespace CommonLib
 
 		virtual void SetName(std::string name);
 		virtual std::string GetName() override;
+
+		virtual void SetApplicationType(uint32_t type);
+		virtual uint32_t GetApplicationType();
 	};
 }

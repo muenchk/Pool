@@ -19,8 +19,8 @@ namespace CommonLib
 
 		void RegisterFactory(uint64_t classid, std::function<std::shared_ptr<BaseFunction>()> factory)
 		{
-			Utilityloginfo("Registered callback factory: {}", Utility::GetHex(classid))
-				classregistry.insert({ classid, factory });
+			loginfo("Registered callback factory: {}", Utility::GetHex(classid));
+			classregistry.insert({ classid, factory });
 		}
 
 		std::shared_ptr<BaseFunction> FunctionFactory(uint64_t classid)

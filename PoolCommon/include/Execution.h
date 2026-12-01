@@ -129,13 +129,15 @@ namespace CommonLib
 		/// <summary>
 		/// command line args for the test
 		/// </summary>
-		CommandLineArgs _cmdArgs;
+		CommandLineArgs _cmdArgs = CommandLineArgs("","");
 		/// <summary>
 		/// stdin arguments for scripts
 		/// </summary>
 		std::string _scriptArgs;
 
 		Ref<IInput> _input;
+
+		Ref<Executable> _executable;
 
 		/// <summary>
 		/// output of the PUT
@@ -156,6 +158,8 @@ namespace CommonLib
 		/// </summary>
 		uint64_t _exitreason = ExitReason::Running;
 
+		int32_t _exitcode = -1;
+
 		// process stuff
 #if defined(unix) || defined(__unix__) || defined(__unix)
 		pid_t processid;
@@ -163,7 +167,7 @@ namespace CommonLib
 		int32_t red_output[2];
 		int32_t exitcode = -1;
 #elif defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-		STARTUPINFO si;
+		STARTUPINFOW si;
 		PROCESS_INFORMATION pi;
 		HANDLE red_input[2];
 		HANDLE red_output[2];

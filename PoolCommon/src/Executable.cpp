@@ -47,7 +47,7 @@ namespace CommonLib
 
 	bool CommonLib::Executable::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 	{
-		ISerializable::ReadData(buffer);
+		ISerializable::ReadData(buffer, resolver);
 
 		uint32_t vers = buffer.Read<uint32_t>();
 

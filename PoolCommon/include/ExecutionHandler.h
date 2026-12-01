@@ -32,6 +32,71 @@ namespace CommonLib
 	class TaskController;
 	class Settings;
 	class Data;
+	class ExecutionHandler;
+
+	
+	namespace Functions
+	{
+		class ExecInitExecutionsCallback : public BaseFunction
+		{
+		private:
+			static const uint32_t version = 0x1;
+		public:
+			Ref<ExecutionHandler> _exechandler;
+
+			void Run() override;
+			static uint64_t GetTypeStatic() { return 'EHTC'; }
+			uint64_t GetType() override { return 'EHTC'; }
+
+			FunctionType GetFunctionType() override { return FunctionType::Light; }
+
+			virtual std::shared_ptr<BaseFunction> DeepCopy() override;
+
+			virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+			virtual bool WriteData(Buffer::ArrayBuffer& buffer);
+			unsigned char* GetData(size_t& size) override;
+
+			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<ExecInitExecutionsCallback>()); }
+			static std::shared_ptr<BaseFunction> CreateFull(Ref<ExecutionHandler> exechandler);
+			void Dispose() override;
+			size_t GetLength() override;
+
+			virtual const char* GetName() override
+			{
+				return "ExecInitTestsCallback";
+			}
+		};
+
+		class WriteTestInputCallback : public BaseFunction
+		{
+		public:
+			Ref<Execution> _exec;
+			char* data;
+			size_t length;
+
+			void Run() override;
+			static uint64_t GetTypeStatic() { return 'WTIC'; }
+			uint64_t GetType() override { return 'WTIC'; }
+
+			FunctionType GetFunctionType() override { return FunctionType::Light; }
+
+			virtual std::shared_ptr<BaseFunction> DeepCopy() override;
+
+			bool ReadData(std::istream* buffer, size_t& offset, size_t length, LoadResolver* resolver) override;
+			bool ReadData(unsigned char* buffer, size_t& offset, size_t length, LoadResolver* resolver) override;
+			bool WriteData(std::ostream* buffer, size_t& offset) override;
+			unsigned char* GetData(size_t& size) override;
+
+			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<WriteTestInputCallback>()); }
+			void Dispose() override;
+			size_t GetLength() override;
+
+			virtual const char* GetName() override
+			{
+				return "WriteTestInputCallback";
+			}
+		};
+	}
 
 	struct stop_token
 	{
@@ -243,9 +308,9 @@ namespace CommonLib
 
 		void ExecutionWaiter(std::shared_ptr<stop_token> stoken);
 
-		bool StartExecution(std::shared_ptr<Execution> exec);
+		bool StartExecution(Ref<Execution> exec);
 
-		void StopExecution(std::shared_ptr<Execution> exec);
+		void StopExecution(Ref<Execution> exec);
 
 		/// <summary>
 		/// class version
@@ -413,5 +478,7 @@ namespace CommonLib
 		/// </summary>
 		void Clear() override;
 		void ClearChanged() override;
+
+		friend class ExecInitTestsCallback;
 	};
 }

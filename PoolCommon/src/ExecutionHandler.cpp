@@ -12,6 +12,7 @@
 #include "IPCommManager.h"
 #include "Settings.h"
 #include "LoadResolver.h"
+#include "TaskController.h"
 #include <functional>
 //#include <io.h>
 
@@ -130,7 +131,7 @@ namespace CommonLib
 	{
 		if (!_registeredFactories) {
 			_registeredFactories = !_registeredFactories;
-			Functions::RegisterFactory(Functions::ExecInitTestsCallback::GetTypeStatic(), Functions::ExecInitTestsCallback::Create);
+			Functions::RegisterFactory(Functions::ExecInitExecutionsCallback::GetTypeStatic(), Functions::ExecInitExecutionsCallback::Create);
 			Functions::RegisterFactory(Functions::WriteTestInputCallback::GetTypeStatic(), Functions::WriteTestInputCallback::Create);
 		}
 	}
@@ -215,12 +216,6 @@ namespace CommonLib
 			// delete all running tests
 			for (Ref<Execution> exec : _runningExecutions) {
 				exec->KillProcess();
-				if (auto ptr = test->_input.lock(); ptr) {
-					ptr->_hasfinished = true;
-					ptr->test = test;
-				} else {
-					logwarn("ptr invalid");
-				}
 				exec->_exitreason = Execution::ExitReason::InitError;
 				exec->InValidate();
 				// call _callback if test has finished
@@ -401,51 +396,32 @@ namespace CommonLib
 		// if successful: add test to list of active tests and update _currentTests
 		// give test its first _input on startup
 		// if unsuccessful: report error and complete test-case as failed
-		if (!Processes::StartPUTProcess(exec, _oracle->path().string(), test->_cmdArgs))
+		if (!Processes::StartPUTProcess(exec))
 		{
-			test->_exitreason = Test::ExitReason::InitError;
-			SessionFunctions::AddTestExitReason(_sessiondata, Test::ExitReason::InitError);
-			if (auto ptr = test->_input.lock(); ptr) {
-				ptr->_hasfinished = true;
-				// invalidate so no more functions can be called on the test
-				test->InValidate();
-				// give _input access to test information
-				ptr->test = test;
-				// inform generation that an inut has finished if applicable
-				if (!ptr->HasFlag(Input::Flags::GeneratedDeltaDebugging)) {
-					_sessiondata->GetCurrentGeneration()->FailGeneration(1);
-				}
-			} else {
-				logwarn("ptr invalid");
-			}
+			exec->_exitreason = Execution::ExitReason::InitError;
+			// invalidate so no more functions can be called on the test
+			exec->InValidate();
 			// call _callback if test has finished
-			_threadpool->AddTask(test->_callback);
-			logdebug("test cannot be started");
-			profileDebug(TimeProfilingDebug, "");
+			_threadpool->AddTask(exec->_callback);
+			LOG_3("test cannot be started");
+			PROF_3(TimeProfiling, "");
 			return false;
 		}
-		logdebug("started process");
-		test->_running = true;
-		test->_starttime = std::chrono::steady_clock::now();
-		test->_timeouttime = test->_starttime + std::chrono::nanoseconds(_settings->tests.testtimeout);
-		if (_oracle->GetOracletype() != Oracle::PUTType::CMD && _oracle->GetOracletype() != Oracle::PUTType::Script) {
+		LOG_4("started process");
+		exec->_running = true;
+		exec->_starttime = std::chrono::steady_clock::now();
+		exec->_timeouttime = exec->_starttime + std::chrono::nanoseconds(_settings->Execution_Timeout());
+		if (exec->_executable->GetApplicationType() != Executable::ApplicationType::CMD && exec->_executable->GetApplicationType() != Executable::ApplicationType::Script) {
 			if (_enableFragments) {
 				bool error = false;
-				test->WriteNext(error);
+				exec->SendNext(error);
 			} else {
-				//test->WriteAll();
-				if (auto ptr = test->_input.lock(); ptr) {
-					std::string all = "";
-					auto itr = ptr->begin();
-					while (itr != ptr->end())
-					{
-						all += *itr;
-						itr++;
-					}
-					IPCommManager::GetSingleton()->Write(test, all.c_str(), 0, all.size());
-				}
+				std::string all = "";
+				while (exec->_input->HasNextInput())
+					all += exec->_input->GetNextInput();
+				IPCommManager::GetSingleton()->Write(exec, all.c_str(), 0, all.size());
 			}
-		} else if (_oracle->GetOracletype() == Oracle::PUTType::Script) {
+		} else if (exec->_executable->GetApplicationType() == Executable::ApplicationType::Script) {
 			// if it is a script we can dump a special string onto the stdin of the put
 			//test->WriteInput(test->_scriptArgs, true);
 
@@ -476,69 +452,53 @@ namespace CommonLib
 				}*/
 			//}
 	#elif defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-			IPCommManager::GetSingleton()->Write(test, test->_scriptArgs.c_str(), 0, test->_scriptArgs.size());
+			IPCommManager::GetSingleton()->Write(exec, exec->_scriptArgs.c_str(), 0, exec->_scriptArgs.size());
 	#endif
 		}
-		_currentTests++;
-		test->_exitreason = Test::ExitReason::Running;
-		logdebug("test started");
-		profileDebug(TimeProfilingDebug, "");
+		_currentExecutions++;
+		exec->_exitreason = Execution::ExitReason::Running;
+		LOG_3("test started");
+		PROF_3(TimeProfiling, "");
 		return true;
 	}
 
-	void ExecutionHandler::StopExecution(std::shared_ptr<Test> exec)
+	void ExecutionHandler::StopExecution(Ref<Execution> exec)
 	{
 		// clean up _input length (cut the sequence to last executed
 		if (_enableFragments) {
-			test->TrimInput();
+			//exec->TrimInput();
 		}
-		if (auto ptr = test->_input.lock(); ptr) {
-			// write back test results to _input
-			ptr->_hasfinished = true;
-			ptr->_executiontime = std::chrono::duration_cast<std::chrono::nanoseconds>(test->_endtime - test->_starttime);
-			ptr->_exitcode = test->GetExitCode();
-			ptr->_olderinputs = SessionStatistics::TestsExecuted(_sessiondata);
-			// give _input access to test information
-			ptr->test = test;
-			// inform generation that an inut has finished if applicable
-			if (!ptr->HasFlag(Input::Flags::GeneratedDeltaDebugging))
-				_sessiondata->GetCurrentGeneration()->SetInputCompleted();
-
-			if ((int64_t)ptr->GetSequenceLength() > ptr->derive->_sequenceNodes)
-				logcritical("Input is longer than dev tree large");
-		} else {
-			logwarn("ptr invalid");
-		}
-		if (!test->WaitAndKillProcess()) {
+		exec->_exitcode = exec->GetExitCode();
+		if (!exec->WaitAndKillProcess()) {
 	#if defined(unix) || defined(__unix__) || defined(__unix)
 			std::unique_lock<std::mutex> guards(_waitQueueLock);
-			_waitQueue.push_back(test->processid);
+			_waitQueue.push_back(exec->processid);
 			//logmessage("Waiting Process, Queue: {}", _waitQueue.size());
 			_waitCond.notify_one();
 	#endif
 		}
 		// invalidate so no more functions can be called on the test
-		test->InValidate();
+		exec->InValidate();
 		// call _callback if test has finished
-		_threadpool->AddTask(test->_callback);
-		_currentTests--;
+		_threadpool->AddTask(exec->_callback);
+		_currentExecutions--;
 	}
 
-	void ExecutionHandler::TestStarter(std::shared_ptr<stop_token> stoken)
+	void ExecutionHandler::ExecutionStarter(std::shared_ptr<stop_token> stoken)
 	{
 		std::chrono::nanoseconds waittime = std::chrono::microseconds(100);
-		if (!_settings->fixes.disableExecHandlerSleep)
+		if (!_settings->Execution_DisableExecutionHandlerSleep())
 			waittime = _waittime;
-		std::shared_ptr<Test> test;
-		std::shared_ptr<Test> testweak;
+		Ref<Execution> test;
+		Ref<Execution> testweak;
 		int32_t newtests = 0;
-		while (_stopHandler == false || _finishtests || stoken->stop_requested() == false) {
+		while (_stopHandler == false || _finishexecutions || stoken->stop_requested() == false) {
 			std::unique_lock<std::mutex> guard(_startingLock);
 			newtests = 0;
 			if (_freeze)
 			{
 				_frozenStarter = true;
-				if (!(_freeze_waitfortestcompletion == true && _waitingTestsExec.size() > 0 || _waitingTests.size() > 0)) {
+				if (!(_freeze_waitforexecutioncompletion == true && _waitingExecutionsExec.size() > 0 || _waitingExecutions.size() > 0)) {
 					_freezecond.wait_for(guard, std::chrono::milliseconds(100), [this] { return _stopHandler || !_freeze; });
 					if (_freeze)
 						continue;
@@ -551,54 +511,54 @@ namespace CommonLib
 			}
 		
 			// while we are not at the max concurrent tests, there are tests waiting to be executed and we are not FROZEN
-			if (_currentTests + newtests < _maxConcurrentTests && (_waitingTestsExec.size() > 0 || _waitingTests.size() > 0) && (!_frozen || _frozen && _freeze_waitfortestcompletion)) {
+			if (_currentExecutions + newtests < _maxConcurrentExecutions && (_waitingExecutionsExec.size() > 0 || _waitingExecutions.size() > 0) && (!_frozen || _frozen && _freeze_waitforexecutioncompletion)) {
 				std::unique_lock<std::mutex> guards(_lockqueue);
-				while (_currentTests + newtests < _maxConcurrentTests && (_waitingTestsExec.size() > 0 || _waitingTests.size() > 0)) {
+				while (_currentExecutions + newtests < _maxConcurrentExecutions && (_waitingExecutionsExec.size() > 0 || _waitingExecutions.size() > 0)) {
 					testweak.reset();
 					{
-						if (_waitingTestsExec.size() > 0) {
-							testweak = _waitingTestsExec.front();
-							_waitingTestsExec.pop_front();
+						if (_waitingExecutionsExec.size() > 0) {
+							testweak = _waitingExecutionsExec.front();
+							_waitingExecutionsExec.pop_front();
 						} else {
 							// if there aren't any tests ready for execution grab some that aren't and make them ready
-							InitTestsLockFree();
-							if (_waitingTestsExec.size() > 0) {
-								testweak = _waitingTestsExec.front();
-								_waitingTestsExec.pop_front();
+							InitExecutionsLockFree();
+							if (_waitingExecutionsExec.size() > 0) {
+								testweak = _waitingExecutionsExec.front();
+								_waitingExecutionsExec.pop_front();
 							}
 						}
 					}
-					_startingTests.push(testweak);
+					_startingExecutions.push(testweak);
 					newtests++;
 				}
 			}
 			if (newtests > 0)
-				_threadpool->AddTask(Functions::ExecInitTestsCallback::CreateFull(_sessiondata));
-			while (_startingTests.size() > 0)
+				_threadpool->AddTask(Functions::ExecInitExecutionsCallback::CreateFull(this));
+			while (_startingExecutions.size() > 0)
 			{
-				test = _startingTests.front();
-					_startingTests.pop();
+				test = _startingExecutions.front();
+					_startingExecutions.pop();
 				if (test) {
-					if (StartTest(test)) {
-						Utility::SpinLock guardm(_runningTestsFlag);
-						_runningTests.push_back(test);
-						logdebug("Added test to running queue");
+					if (StartExecution(test)) {
+						Spinlock guardm(_runningExecutionsFlag);
+						_runningExecutions.push_back(test);
+						LOG_3("Added execution to running queue");
 						_waitforjob.notify_all();
 					}
 				}
 			}
 
-			_startingLockCond.wait_for(guard, waittime, [this] { return _stopHandler || (!_waitingTests.empty() || !_waitingTestsExec.empty()) && _currentTests < _maxConcurrentTests; });
+			_startingLockCond.wait_for(guard, waittime, [this] { return _stopHandler || (!_waitingExecutions.empty() || !_waitingExecutionsExec.empty()) && _currentExecutions < _maxConcurrentExecutions; });
 		}
 	}
 
-	void ExecutionHandler::TestWaiter(std::shared_ptr<stop_token> stoken)
+	void ExecutionHandler::ExecutionWaiter(std::shared_ptr<stop_token> stoken)
 	{
-		logmessage("Starting Test Waiter");
+		loginfo("Starting Test Waiter");
 		if (stoken->stop_requested())
 			return;
 	#if defined(unix) || defined(__unix__) || defined(__unix)
-		logmessage("Starting Test Waiter Unix");
+		loginfo("Starting Test Waiter Unix");
 		pid_t pid;
 		std::deque<pid_t> internalQueue;
 		while (_stopHandler == false || stoken->stop_requested() == false) {
@@ -645,7 +605,7 @@ namespace CommonLib
 			}
 		}
 	#endif
-		logmessage("Ending Test Waiter");
+		loginfo("Ending Test Waiter");
 	}
 
 	void ExecutionHandler::InternalLoop(std::shared_ptr<stop_token> stoken)
@@ -671,7 +631,7 @@ namespace CommonLib
 			// time handler has been stale
 			std::chrono::nanoseconds stalediff = std::chrono::steady_clock::now() - _lastExec;
 			auto itr = _runningExecutions.begin();
-			while (itr != _runningTests.end()) {
+			while (itr != _runningExecutions.end()) {
 				// account for total timeout
 				(*itr)->_timeouttime += stalediff;
 				// account for fragment timeout
@@ -822,7 +782,7 @@ namespace CommonLib
 				}
 				if (settings->Execution_UseTimeout()) {
 					difffrag = std::chrono::duration_cast<std::chrono::microseconds>(time - ptr->_starttime);
-					if (difffrag.count() > settings->Execution_Timeout()) {
+					if (difffrag > settings->Execution_Timeout()) {
 						_tstatus = ExecHandlerStatus::KillingProcessTimeout;
 						ptr->KillProcess();
 						ptr->_exitreason = Execution::ExitReason::Timeout;
@@ -1120,7 +1080,7 @@ namespace CommonLib
 	}
 
 
-	void ExecutionHandler::Delete(Data*)
+	void ExecutionHandler::Delete()
 	{
 		StopHandler();
 		Clear();
@@ -1141,5 +1101,152 @@ namespace CommonLib
 	ExecHandlerStatus ExecutionHandler::GetThreadStatus()
 	{
 		return _tstatus;
+	}
+
+	
+	namespace Functions
+	{
+		void ExecInitExecutionsCallback::Run()
+		{
+			_exechandler->InitExecutions();
+		}
+
+		std::shared_ptr<BaseFunction> ExecInitExecutionsCallback::DeepCopy()
+		{
+			auto ptr = std::make_shared<ExecInitExecutionsCallback>();
+			ptr->_exechandler = _exechandler;
+			return dynamic_pointer_cast<BaseFunction>(ptr);
+		}
+
+		bool ExecInitExecutionsCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
+		{
+			uint32_t vers = buffer.Read<uint32_t>();
+			switch (vers) {
+			case 0x1:
+				{
+					FormID formid = buffer.Read<FormID>();
+					// get id of saved controller and resolve link
+					if (resolver->ResetTasks() == false) {
+						resolver->AddTask([this, resolver, formid]() {
+							this->_exechandler = resolver->ResolveFormID<ExecutionHandler>(formid);
+						});
+					}
+				}
+				return true;
+			default:
+				return false;
+			}
+			return true;
+		}
+
+		bool ExecInitExecutionsCallback::WriteData(Buffer::ArrayBuffer& buffer)
+		{
+			SAVE_WRITE_EXPR(BaseFunction::WriteData(buffer));
+			SAVE_WRITE(buffer, uint32_t, version);
+			SAVE_WRITE(buffer, FormID, _exechandler->GetFormID());
+			return true;
+		}
+
+		unsigned char* ExecInitExecutionsCallback::GetData(size_t& size)
+		{
+			unsigned char* buffer = new unsigned char[GetLength()];
+			size_t offset = 0;
+			Buffer::Write(GetType(), buffer, offset);
+			size = GetLength();
+			return buffer;
+		}
+
+		size_t ExecInitExecutionsCallback::GetLength()
+		{
+			return BaseFunction::GetLength()  // base length
+			       + 4                        // version
+			       + 8                        // exec handler formid
+				;
+		}
+
+		void ExecInitExecutionsCallback::Dispose()
+		{
+			_exechandler.reset();
+		}
+
+		std::shared_ptr<BaseFunction> ExecInitExecutionsCallback::CreateFull(Ref<ExecutionHandler> exechandler)
+		{
+			auto ptr = std::make_shared<ExecInitExecutionsCallback>();
+			ptr->_exechandler = exechandler;
+			return dynamic_pointer_cast<BaseFunction>(ptr);
+		}
+
+		void WriteTestInputCallback::Run()
+		{
+			if (_exec && data != nullptr) {
+				size_t offset = 0;
+				size_t written = 1;
+				while (written != 0 && length > 0) {
+					written = _exec->Send(data, offset, length);
+					// update write information
+					offset += written;
+					length -= written;
+					if (written == -1) {
+						break;
+					} else if (length <= 0) {
+						break;
+					}
+				}
+				if (data != nullptr) {
+					delete[] data;
+					data = nullptr;
+				}
+			} else if (data != nullptr) {
+				delete[] data;
+				data = nullptr;
+			}
+		}
+
+		std::shared_ptr<BaseFunction> WriteTestInputCallback::DeepCopy()
+		{
+			// not copyable
+			auto ptr = std::make_shared<WriteTestInputCallback>();
+			return dynamic_pointer_cast<BaseFunction>(ptr);
+		}
+
+		bool WriteTestInputCallback::ReadData(std::istream*, size_t&, size_t, LoadResolver*)
+		{
+			_test = {};
+			return true;
+		}
+
+		bool WriteTestInputCallback::ReadData(unsigned char*, size_t&, size_t, LoadResolver*)
+		{
+			_test = {};
+			return true;
+		}
+
+		bool WriteTestInputCallback::WriteData(std::ostream* buffer, size_t& offset)
+		{
+			BaseFunction::WriteData(buffer, offset);
+			return true;
+		}
+
+		unsigned char* WriteTestInputCallback::GetData(size_t& size)
+		{
+			unsigned char* buffer = new unsigned char[GetLength()];
+			size_t offset = 0;
+			Buffer::Write(GetType(), buffer, offset);
+			size = GetLength();
+			return buffer;
+		}
+
+		size_t WriteTestInputCallback::GetLength()
+		{
+			return BaseFunction::GetLength();
+		}
+
+		void WriteTestInputCallback::Dispose()
+		{
+			_test.reset();
+			if (data != nullptr)
+				delete[] data;
+			data = nullptr;
+		}
 	}
 }

@@ -21,14 +21,14 @@ namespace CommonLib
 	private:
 		struct WriteData
 		{
-			std::weak_ptr<Execution> _exec;
+			Ref<Execution> _exec;
 			char* _data = nullptr;
 			size_t _offset = 0;
 			size_t _length = 0;
 
 			WriteData* next = nullptr;
 
-			WriteData(std::shared_ptr<Execution> exec, const char* data, size_t offset, size_t length);
+			WriteData(Ref<Execution> exec, const char* data, size_t offset, size_t length);
 			~WriteData();
 		};
 
@@ -49,7 +49,7 @@ namespace CommonLib
 		/// <param name="data">the data to write</param>
 		/// <param name="offset">the offset to start writing at</param>
 		/// <param name="length">the number of bytes to write</param>
-		bool Write(std::shared_ptr<Execution> exec, const char* data, size_t offset, size_t length);
+		bool Write(Ref<Execution> exec, const char* data, size_t offset, size_t length);
 
 		void PerformWrites();
 	};

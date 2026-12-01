@@ -11,11 +11,59 @@ namespace CommonLib
 	{
 	private:
 		std::string _current = "";
+
+		bool _resetTasks = false;
+
 	public:
+		using TaskFn = std::function<void()>;
+
+		class TaskDelegate
+		{
+		public:
+			virtual void Run() = 0;
+			virtual void Dispose() = 0;
+		};
+
 		std::string GetCurrent();
 		void SetCurrent(std::string str);
 		Settings* GetSettings();
 		TaskController* GetTaskController();
 		ISerializable* ResolveFormID(FormID formid);
+
+		bool ResetTasks();
+
+		/// <summary>
+		/// adds task to queue
+		/// </summary>
+		/// <param name="a_task">task to add to queue</param>
+		void AddTask(TaskFn a_task);
+		/// <summary>
+		/// adds task to queue
+		/// </summary>
+		/// <param name="a_task">task to add to queue</param>
+		void AddTask(TaskDelegate* a_task);
+
+		/// <summary>
+		/// adds a task to the late queue
+		/// </summary>
+		/// <param name="a_task">task to add to late queue</param>
+		void AddLateTask(TaskFn a_task);
+		/// <summary>
+		/// adds a task to the late queue
+		/// </summary>
+		/// <param name="a_task">task to add to late queue</param>
+		void AddLateTask(TaskDelegate* a_task);
+
+		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
+
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		Ref<T> ResolveFormID(FormID formid)
+		{
+			Ref<ISerializable> form = ResolveFormIDRaw(formid);
+			if (form)
+				return form->As<T>();
+			else
+				return nullptr;
+		}
 	};
 }

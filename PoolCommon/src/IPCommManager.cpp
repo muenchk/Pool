@@ -10,7 +10,7 @@
 namespace CommonLib
 {
 
-	IPCommManager::WriteData::WriteData(std::shared_ptr<Execution> exec, const char* data, size_t offset, size_t length)
+	IPCommManager::WriteData::WriteData(Ref<Execution> exec, const char* data, size_t offset, size_t length)
 	{
 		_exec = exec;
 		_data = new char[length];
@@ -31,7 +31,7 @@ namespace CommonLib
 		return std::addressof(singleton);
 	}
 
-	bool IPCommManager::Write(std::shared_ptr<Execution> exec, const char* data, size_t offset, size_t length)
+	bool IPCommManager::Write(Ref<Execution> exec, const char* data, size_t offset, size_t length)
 	{
 		if (exec && data != nullptr && length > 0) {
 			if (exec->IsValid() == false)
@@ -69,7 +69,7 @@ namespace CommonLib
 				itr = _writeQueue.erase(itr);
 				continue;
 			}
-			if (itr->second && (!itr->second->_exec.lock() || itr->second->_exec.lock() && (itr->second->_exec.lock()->IsValid() == false || itr->second->_exec.lock()->IsRunning() == false))) {
+			if (itr->second && (!itr->second->_exec || itr->second->_exec && (itr->second->_exec->IsValid() == false || itr->second->_exec->IsRunning() == false))) {
 				// weak pointer expired
 				// delete write queue
 				WriteData *tmp = itr->second, *tmp2 = itr->second->next;
@@ -86,7 +86,7 @@ namespace CommonLib
 			// now write some stuff
 
 			bool skipitrinc = false;
-			if (auto exec = itr->second->_exec.lock(); exec) {
+			if (auto exec = itr->second->_exec; exec) {
 				auto write = itr->second;
 				long written = 1;
 				while (written != 0 && write != nullptr) {

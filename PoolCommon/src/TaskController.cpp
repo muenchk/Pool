@@ -44,7 +44,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 }*/
 
-	void TaskController::Start(std::shared_ptr<Settings> settings, int32_t numthreads)
+	void TaskController::Start(Ref<Settings> settings, int32_t numthreads)
 	{
 		_settings = settings;
 		if (numthreads == 0)
@@ -83,7 +83,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 	}
 
-	void TaskController::Start(std::shared_ptr<Settings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads)
+	void TaskController::Start(Ref<Settings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads)
 	{
 		_settings = settings;
 		if (numHeavyThreads == 0)
@@ -485,7 +485,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				size_t num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
 					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
-					if (!CmdArgs::_clearTasks && resolver->finalsave)
+					if (!_settings->ResetTasks() /*&& resolver->finalsave*/)
 						_tasks.push_back(func);
 					else
 						func->Dispose();
@@ -493,7 +493,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
 					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
-					if (!CmdArgs::_clearTasks && resolver->finalsave)
+					if (!_settings->ResetTasks() /*&& resolver->finalsave*/)
 						_tasks_medium.push_back(func);
 					else
 						func->Dispose();
@@ -501,7 +501,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
 					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
-					if (!CmdArgs::_clearTasks && resolver->finalsave)
+					if (!_settings->ResetTasks() /* && resolver->finalsave */)
 						_tasks_light.push_back(func);
 					else
 						func->Dispose();

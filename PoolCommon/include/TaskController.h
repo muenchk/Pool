@@ -14,6 +14,7 @@
 #include <chrono>
 
 #include "Serializable.h"
+#include "Settings.h"
 #include "Function.h"
 #include "Logging.h"
 
@@ -66,7 +67,7 @@ namespace CommonLib
 		/// <summary>
 		/// shared pointer to session
 		/// </summary>
-		std::shared_ptr<Settings> _settings{};
+		Ref<Settings> _settings;
 
 		/// <summary>
 		/// disables lua support
@@ -308,13 +309,13 @@ namespace CommonLib
 		/// Starts the TaskController
 		/// </summary>
 		/// <param name="numthreads"></param>
-		void Start(std::shared_ptr<SessionData> session, int32_t numthreads = 0);
+		void Start(Ref<Settings> settings, int32_t numthreads = 0);
 		/// <summary>
 		/// Starts the TaskController
 		/// </summary>
 		/// <param name="session"></param>
 		/// <param name="numthreads"></param>
-		void Start(std::shared_ptr<SessionData> session, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads);
+		void Start(Ref<Settings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads);
 		/// <summary>
 		/// Stops the TaskController, optionally waiting for the completion of all tasks
 		/// </summary>
