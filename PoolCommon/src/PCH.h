@@ -4,6 +4,10 @@
 #define NOMINMAX
 #define IMGUI_DEFINE_MATH_OPERATORS
 
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#include "Windows.h"
+#endif
+
 #include <array>
 #include <numbers>
 #include <map>

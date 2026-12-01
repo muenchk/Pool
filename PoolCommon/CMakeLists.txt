@@ -32,6 +32,8 @@ find_package(magic_enum CONFIG REQUIRED)
 find_package(zycore CONFIG REQUIRED)
 find_package(zydis CONFIG REQUIRED)
 
+find_package(OpenSSL 3.0 REQUIRED)
+
 if ("${EnableUI}" STREQUAL "ON")
 	find_package(Freetype REQUIRED)
     find_package(imgui CONFIG REQUIRED)

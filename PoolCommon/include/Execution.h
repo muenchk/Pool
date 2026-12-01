@@ -203,6 +203,15 @@ namespace CommonLib
 		/// <returns></returns>
 		long Send(const char* data, size_t offset, size_t length);
 		/// <summary>
+		/// Writes next input to PUT
+		/// </summary>
+		bool SendNext(bool& error);
+		/// <summary>
+		/// Writes all input to PUT
+		/// </summary>
+		/// <returns></returns>
+		bool SendAll();
+		/// <summary>
 		/// Checks whether the PUT has reacted to the last input, by reading from and rewriting to pipe.
 		/// </summary>
 		/// <returns>returns whether input has been handled</returns>
@@ -261,6 +270,7 @@ namespace CommonLib
 		struct LoadData
 		{
 			FormID inputID = 0;
+			FormID executableID = 0;
 		};
 		LoadData* _loadData;
 
@@ -276,6 +286,16 @@ namespace CommonLib
 		size_t GetDataSize();
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer) override;
 		virtual bool ReadData(Buffer::ArrayBuffer&, LoadResolver* resolver) override;
+		/// <summary>
+		/// Early initialiazation pass [is executed once all forms have been loaded
+		/// </summary>
+		/// <param name="resolver"></param>
+		virtual void InitializeEarly(LoadResolver* resolver);
+		/// <summary>
+		/// late initialization pass [is executed once all Initialize Early has been called for all forms]
+		/// </summary>
+		/// <param name="resolver"></param>
+		virtual void InitializeLate(LoadResolver* resolver);
 		virtual int32_t GetType()
 		{
 			return FormType::Execution;

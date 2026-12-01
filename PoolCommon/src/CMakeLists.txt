@@ -92,6 +92,8 @@ add_library(
 	"${ROOT_DIR}/.clang-format"
 	"${ROOT_DIR}/.editorconfig")
 
+add_library("${PROJECT_NAME}::${PROJECT_NAME}" ALIAS ${PROJECT_NAME})
+
 target_compile_features(
 	"${PROJECT_NAME}"
 	PRIVATE
@@ -161,6 +163,8 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 
 			"/Ob3"
 
+			"/EHsc"
+
 			"$<$<CONFIG:DEBUG>:>"
 			"$<$<CONFIG:RELEASE>:/Zc:inline;/JMC-;/Ob3>"
 	)
@@ -190,6 +194,8 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 			fmt::fmt
 			CrashHandler
 			liblzma::liblzma
+			OpenSSL::SSL 
+			OpenSSL::Crypto
 	)
 else()
 	add_compile_options(add_compile_options("$<$<CONFIG:Debug>:-fsanitize=address -fno-omit-frame-pointer>"))
@@ -202,6 +208,8 @@ else()
 		c
 		liblzma::liblzma
 		Boost::thread
+		OpenSSL::SSL 
+		OpenSSL::Crypto
 	)
 endif()
 

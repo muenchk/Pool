@@ -13,6 +13,8 @@
     "boost-thread",
     "boost-container",
     "boost-unordered",
+    "boost-asio",
+    "boost-throw-exception",
     {
       "name": "directxtk",
       "platform": "windows"
@@ -29,7 +31,8 @@
     "zycore",
     "zydis",
     "liblzma",
-    "stb"
+    "stb",
+    "openssl"
   ],
   "features": {
     "ui": {

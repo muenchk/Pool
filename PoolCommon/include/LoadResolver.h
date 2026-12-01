@@ -6,6 +6,7 @@ namespace CommonLib
 {
 	class Settings;
 	class TaskController;
+	class Data;
 
 	class LoadResolver
 	{
@@ -26,7 +27,7 @@ namespace CommonLib
 
 		std::string GetCurrent();
 		void SetCurrent(std::string str);
-		Settings* GetSettings();
+		std::shared_ptr<Settings> GetSettings();
 		TaskController* GetTaskController();
 		ISerializable* ResolveFormID(FormID formid);
 
@@ -65,5 +66,7 @@ namespace CommonLib
 			else
 				return nullptr;
 		}
+
+		std::shared_ptr<Data> GetData();
 	};
 }

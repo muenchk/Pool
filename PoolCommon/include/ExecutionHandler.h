@@ -67,12 +67,12 @@ namespace CommonLib
 			}
 		};
 
-		class WriteTestInputCallback : public BaseFunction
+		class WriteExecutionInputCallback : public BaseFunction
 		{
 		public:
 			Ref<Execution> _exec;
-			char* data;
-			size_t length;
+			char* data = nullptr;
+			size_t length = 0;
 
 			void Run() override;
 			static uint64_t GetTypeStatic() { return 'WTIC'; }
@@ -82,12 +82,11 @@ namespace CommonLib
 
 			virtual std::shared_ptr<BaseFunction> DeepCopy() override;
 
-			bool ReadData(std::istream* buffer, size_t& offset, size_t length, LoadResolver* resolver) override;
-			bool ReadData(unsigned char* buffer, size_t& offset, size_t length, LoadResolver* resolver) override;
-			bool WriteData(std::ostream* buffer, size_t& offset) override;
+			virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+			virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 			unsigned char* GetData(size_t& size) override;
 
-			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<WriteTestInputCallback>()); }
+			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<WriteExecutionInputCallback>()); }
 			void Dispose() override;
 			size_t GetLength() override;
 
@@ -136,7 +135,7 @@ namespace CommonLib
 		/// <summary>
 		/// settings of the current session
 		/// </summary>
-		Ref<Settings> _settings;
+		std::shared_ptr<Settings> _settings;
 		/// <summary>
 		/// taskcontroller used to execute callbacks
 		/// </summary>
@@ -144,7 +143,7 @@ namespace CommonLib
 		/// <summary>
 		/// data
 		/// </summary>
-		Ref<Data> _data;
+		std::shared_ptr<Data> _data;
 		/// <summary>
 		/// maximum amount of concurrently active Executions
 		/// </summary>
@@ -330,7 +329,7 @@ namespace CommonLib
 		ExecutionHandler();
 		virtual ~ExecutionHandler();
 
-		void Init(Ref<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions);
+		void Init(std::shared_ptr<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecution, std::shared_ptr<Data> data);
 
 		static ExecutionHandler* GetSingleton();
 

@@ -4,6 +4,16 @@
 
 namespace CommonLib
 {
+	class CommandLineArgs;
+}
+
+namespace Hashing
+{
+	size_t hash(CommonLib::CommandLineArgs& cmdArgs);
+}
+
+namespace CommonLib
+{
 	class CommandLineArgs
 	{
 	private:
@@ -25,5 +35,7 @@ namespace CommonLib
 		bool ReadData(Buffer::ArrayBuffer& buffer);
 
 		void Clear();
+
+		size_t hash();
 	};
 }

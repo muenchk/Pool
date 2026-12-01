@@ -44,7 +44,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 }*/
 
-	void TaskController::Start(Ref<Settings> settings, int32_t numthreads)
+	void TaskController::Start(std::shared_ptr<Settings> settings, int32_t numthreads)
 	{
 		_settings = settings;
 		if (numthreads == 0)
@@ -83,7 +83,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 	}
 
-	void TaskController::Start(Ref<Settings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads)
+	void TaskController::Start(std::shared_ptr<Settings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads)
 	{
 		_settings = settings;
 		if (numHeavyThreads == 0)

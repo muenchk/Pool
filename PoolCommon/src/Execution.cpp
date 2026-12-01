@@ -10,6 +10,8 @@
 
 #include "Hashing.h"
 
+#include "LoadResolver.h"
+
 #define PIPE_SIZE 1048576
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -397,6 +399,34 @@ namespace CommonLib
 #endif
 	}
 
+	bool Execution::SendNext(bool& error)
+	{
+		if (!_valid) {
+			logcritical("called WriteNext after invalidation");
+			return false;
+		}
+		if (_input->HasNextInput() == false)
+			return false;
+		if (SendInput(_input->GetNextInput(), false)) {
+			_lasttime = std::chrono::steady_clock::now();
+		} else
+			error = true;
+		return true;
+	}
+
+	bool Execution::SendAll()
+	{
+		if (!_valid) {
+			logcritical("called WriteAll after invalidation");
+			return false;
+		}
+		while (_input->HasNextInput()) {
+			SendInput(_input->GetNextInput(), true);
+		}
+		_lasttime = std::chrono::steady_clock::now();
+		return true;
+	}
+
 	bool Execution::CheckInput()
 	{
 		StartProfiling;
@@ -644,10 +674,12 @@ namespace CommonLib
 		                        + 1                               // storeoutput
 		                        + 8                               // _identifier
 		                        + 8                               // _exitreason
+		                        + 4                               // exit code
 		                        + 1                               // valid
 		                        + 1                               // has _callback
 		                        + 1                               // _skipOracle
 		                        + 8                               // formid input
+		                        + 8                               // form id executable
 			;
 
 
@@ -690,6 +722,7 @@ namespace CommonLib
 
 		SAVE_WRITE(buffer, uint64_t, _identifier);
 		SAVE_WRITE(buffer, uint64_t, _exitreason);
+		SAVE_WRITE(buffer, int32_t, _exitcode);
 		SAVE_WRITE(buffer, bool, _valid);
 		SAVE_WRITE(buffer, bool, _callback.operator bool());
 		if (_callback) {
@@ -701,6 +734,11 @@ namespace CommonLib
 
 		if (_input) {
 			SAVE_WRITE(buffer, FormID, _input->GetFormID());
+		} else {
+			SAVE_WRITE(buffer, FormID, 0);
+		}
+		if (_executable) {
+			SAVE_WRITE(buffer, FormID, _executable->GetFormID());
 		} else {
 			SAVE_WRITE(buffer, FormID, 0);
 		}
@@ -734,6 +772,7 @@ namespace CommonLib
 					_output = buffer.Read<std::string>();
 					_identifier = buffer.Read<uint64_t>();
 					_exitreason = buffer.Read<uint64_t>();
+					_exitcode = buffer.Read<int32_t>();
 					_valid = buffer.Read<bool>();
 					bool hascall = buffer.Read<bool>();
 					if (hascall) {
@@ -743,6 +782,9 @@ namespace CommonLib
 						_callback = Functions::BaseFunction::Create(abuf, resolver);
 					}
 					_skipOracle = buffer.Read<bool>();
+
+					_loadData->inputID = buffer.Read<FormID>();
+					_loadData->executableID = buffer.Read<FormID>();
 				} catch (std::exception& e) {
 					logcritical("Exception in read method: {}", e.what());
 				}
@@ -750,6 +792,24 @@ namespace CommonLib
 			}
 		default:
 			return false;
+		}
+	}
+
+	void Execution::InitializeEarly(LoadResolver* resolver)
+	{
+		if (_loadData)
+		{
+			_input = resolver->ResolveFormID<IInput>(_loadData->inputID);
+			_executable = resolver->ResolveFormID<Executable>(_loadData->executableID);
+		}
+	}
+	void Execution::InitializeLate(LoadResolver* resolver)
+	{
+		if (_loadData)
+		{
+			__hash = Hashing::hash(this);
+			delete _loadData;
+			_loadData = nullptr;
 		}
 	}
 
@@ -771,11 +831,13 @@ namespace CommonLib
 		_output.clear();
 		_output.shrink_to_fit();
 		_exitreason = ExitReason::Running;
+		_exitcode = -1;
 		_skipOracle = false;
 		//_skipExclusionCheck = false;
 		_valid = true;
 		_pipeinit = false;
 		_input.reset();
+		_executable.reset();
 		if (_valid)
 			InValidate();
 		_callback.reset();
@@ -842,21 +904,42 @@ namespace Hashing
 			return 0;
 		size_t hs = 0;
 
+		// running
 		hs = std::hash<bool>{}(exec->_running);
+		// starttime
 		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_starttime).time_since_epoch()).count()) << 1);
+		// endtime
 		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_endtime).time_since_epoch()).count()) << 1);
+		// lasttime
+		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_lasttime).time_since_epoch()).count()) << 1);
+		hs = hs ^ (Hashing::hash(exec->_reactiontime) << 1);
+		// cmd Args
+		hs = hs ^ (Hashing::hash(exec->_cmdArgs) << 1);
+		// script args
+		hs = hs ^ (std::hash<std::string>{}(exec->_scriptArgs) << 1);
+		// input
 		if (auto ptr = exec->_input; ptr)
 			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
 		else
 			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
-
-		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_lasttime).time_since_epoch()).count()) << 1);
-		hs = hs ^ (Hashing::hash(exec->_reactiontime) << 1);
+		// executable
+		if (auto ptr = exec->_executable; ptr)
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
+		else
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
+		// output
 		hs = hs ^ (std::hash<std::string>{}(exec->_output) << 1);
+		// store output
 		hs = hs ^ (std::hash<bool>{}(exec->_storeoutput) << 1);
+		// identifier
 		hs = hs ^ (std::hash<uint64_t>{}(exec->_identifier) << 1);
+		// exitreason
 		hs = hs ^ (std::hash<uint64_t>{}(exec->_exitreason) << 1);
+		// exitcode
+		hs = hs ^ (std::hash<int32_t>{}(exec->_exitcode) << 1);
+		// skiporacle
 		hs = hs ^ (std::hash<bool>{}(exec->_skipOracle) << 1);
+		// valid
 		hs = hs ^ (std::hash<bool>{}(exec->_valid) << 1);
 		return hs;
 	}

@@ -1,8 +1,6 @@
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 include_directories("${ROOT_DIR}/include")
-include_directories("${ROOT_DIR}/CrashHandler")
-include_directories("${ROOT_DIR}/DeathHandler")
 
 set(SOURCE_DIR "${ROOT_DIR}/src")
 include(${ROOT_DIR}/cmake/sourcelist.cmake)
@@ -50,7 +48,7 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 	find_package_handle_standard_args(DiaSDK DEFAULT_MSG
 		DIASDK_LIBRARIES DIASDK_INCLUDE_DIR)
 	mark_as_advanced(DIASDK_INCLUDE_DIRS DIASDK_LIBRARIES)
-endif()s
+endif()
 
 source_group(TREE "${ROOT_DIR}" FILES ${SOURCE_FILES})
 
@@ -85,7 +83,6 @@ endif()
 
 add_executable(
 	"${PROJECT_NAME}"
-	STATIC
 	${SOURCE_FILES}
 	"${VERSION_HEADER}"
 	"${CMAKE_CURRENT_BINARY_DIR}/version.rc"
@@ -160,6 +157,7 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 			#"/wd4333" # to large right shift -> data loss
 
 			"/Ob3"
+			"/EHsc"
 
 			"$<$<CONFIG:DEBUG>:>"
 			"$<$<CONFIG:RELEASE>:/Zc:inline;/JMC-;/Ob3>"
@@ -191,7 +189,6 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 		PUBLIC
 			PoolCommon::PoolCommon
 			fmt::fmt
-			CrashHandler
 			liblzma::liblzma
 	)
 else()

@@ -5,7 +5,7 @@ if ("${EnableUI}" STREQUAL "ON")
 endif()
 
 project(
-	PoolCommon
+	PoolServer
 	VERSION 0.0.1.0
 	LANGUAGES C CXX
 )
@@ -26,7 +26,6 @@ endmacro()
 
 find_package(fmt CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
-find_package(glaze CONFIG REQUIRED)
 
 find_package(frozen REQUIRED CONFIG)
 find_package(magic_enum CONFIG REQUIRED)
@@ -35,7 +34,6 @@ find_package(zydis CONFIG REQUIRED)
 
 if ("${EnableUI}" STREQUAL "ON")
 	find_package(Freetype REQUIRED)
-	find_package(lunasvg REQUIRED)
     find_package(imgui CONFIG REQUIRED)
     find_package(glfw3 CONFIG REQUIRED)
     find_package(glad CONFIG REQUIRED)
@@ -121,64 +119,6 @@ add_link_options("$<$<NOT:$<CONFIG:Debug>>:/OPT:ICF>")
 endif()
 
 
-if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")
-        message(STATUS "building CrashHandler")
-        add_definitions(-D_CRT_SECURE_NO_WARNINGS)
-        include_directories("CrashHandler")
-
-        configure_file(
-                "cmake/version.rc.in"
-                "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
-                @ONLY
-        )
-
-        set(SOURCE_FILES_CRASHHANDLER
-                "CrashHandler/CrashHandler.cpp"
-                "CrashHandler/PCH.cpp"
-                "CrashHandler/Introspection/Introspection.cpp"
-                "CrashHandler/Modules/ModuleHandler.cpp"
-                "CrashHandler/PDB/PDBHandler.cpp"
-        )
-
-        add_library(
-                "CrashHandler"
-                STATIC
-                ${SOURCE_FILES_CRASHHANDLER}
-                "${VERSION_HEADER}"
-                "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
-                ".clang-format"
-                ".editorconfig"
-        )
-
-        if(DIASDK_LIBRARIES)
-                        add_custom_command(TARGET "CrashHandler" POST_BUILD
-                                COMMAND ${CMAKE_COMMAND} -E copy ${DIA_DLL} "./")
-                target_include_directories("CrashHandler"
-                        PUBLIC
-                        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-                        ${DIASDK_INCLUDE_DIRS}
-                        ${DIASDK_INCLUDE_DIRS}/../lib
-                )
-                target_link_libraries("CrashHandler"
-                        PUBLIC
-                        ${DIASDK_INCLUDE_DIRS}/../lib/amd64/diaguids.lib
-                )
-        endif()
-
-        target_link_libraries(
-                "CrashHandler"
-                PRIVATE
-                fmt::fmt
-        Boost::stacktrace_windbg
-        Dbghelp.lib
-        frozen::frozen
-        infoware
-        magic_enum::magic_enum
-        Zydis::Zydis
-        )
-else()
-        message(STATUS "not building CrashHandler ${CMAKE_CXX_COMPILER_ID}")
-endif()
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")
 else()

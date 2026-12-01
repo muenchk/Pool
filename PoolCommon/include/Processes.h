@@ -41,7 +41,7 @@ namespace CommonLib
 
 		std::pair<bool, int32_t> fork_exec(std::string app, std::vector<std::string> args, int32_t timelimitsec, std::string outfile);
 
-		bool StartPUTProcess(Ref<Execution> test);
+		bool StartPUTProcess(Execution* test);
 
 		uint64_t GetProcessMemory(pid_t pid);
 
@@ -55,7 +55,7 @@ namespace CommonLib
 
 #	elif defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
 
-		bool StartPUTProcess(Ref<Execution> exec);
+		bool StartPUTProcess(Execution* exec);
 
 		uint64_t GetProcessMemory(HANDLE pid);
 

@@ -1,0 +1,153 @@
+#pragma once
+
+#include <boost/asio.hpp>
+#include <boost/asio/ssl.hpp>
+
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace asio = boost::asio;
+using tcp = asio::ip::tcp;
+using error_code = boost::system::error_code;
+
+
+namespace CommonLib
+{
+	namespace Network
+	{
+		constexpr size_t kMaxMessage = 1 << 20;  // 1 MiB per message
+
+		// ---------------------------------------------------------------- framing
+		// [4 bytes payload length, big endian][1 byte type][payload]
+		// Ping/Pong are handled inside Channel and never reach the application handlers.
+		enum class FrameType : uint8_t
+		{
+			Data = 0,
+			Ping = 1,
+			Pong = 2
+		};
+
+		struct Frame
+		{
+			FrameType type;
+			std::string payload;
+		};
+
+		inline std::string encodeFrame(FrameType type, const std::string& payload)
+		{
+			const uint32_t n = static_cast<uint32_t>(payload.size());
+			std::string out;
+			out.reserve(5 + payload.size());
+			out.push_back(static_cast<char>((n >> 24) & 0xFF));
+			out.push_back(static_cast<char>((n >> 16) & 0xFF));
+			out.push_back(static_cast<char>((n >> 8) & 0xFF));
+			out.push_back(static_cast<char>(n & 0xFF));
+			out.push_back(static_cast<char>(type));
+			out += payload;
+			return out;
+		}
+
+		template <class Stream>
+		asio::awaitable<Frame> readFrame(Stream& stream, size_t maxLen)
+		{
+			unsigned char hdr[5];
+			co_await asio::async_read(stream, asio::buffer(hdr), asio::use_awaitable);
+			const uint32_t len = (uint32_t(hdr[0]) << 24) | (uint32_t(hdr[1]) << 16) |
+			                     (uint32_t(hdr[2]) << 8) | uint32_t(hdr[3]);
+			if (len > maxLen)
+				throw std::runtime_error("frame too large");
+			if (hdr[4] > static_cast<uint8_t>(FrameType::Pong))
+				throw std::runtime_error("bad frame type");
+			Frame f{ static_cast<FrameType>(hdr[4]), std::string(len, '\0') };
+			if (len > 0)
+				co_await asio::async_read(stream, asio::buffer(f.payload), asio::use_awaitable);
+			co_return f;
+		}
+
+		template <class Stream>
+		asio::awaitable<void> writeFrame(Stream& stream, FrameType type, const std::string& payload)
+		{
+			const std::string buf = encodeFrame(type, payload);
+			co_await asio::async_write(stream, asio::buffer(buf), asio::use_awaitable);
+		}
+
+		// ---------------------------------------------------------------- Deadline
+		// RAII timeout: if it is still alive after `d`, `onExpire` runs (typically ch->close(),
+		// which makes the pending operation fail). Destroying it cancels the timeout.
+		class Deadline
+		{
+		public:
+			Deadline(const asio::any_io_executor& ex, std::chrono::seconds d, std::function<void()> onExpire) : timer_(ex)
+			{
+				timer_.expires_after(d);
+				timer_.async_wait([f = std::move(onExpire)](const error_code& ec) {
+					if (!ec)
+						f();
+				});
+			}
+			~Deadline() { timer_.cancel(); }
+			Deadline(const Deadline&) = delete;
+			Deadline& operator=(const Deadline&) = delete;
+
+		private:
+			asio::steady_timer timer_;
+		};
+
+		class Channel : public std::enable_shared_from_this<Channel>
+		{
+		public:
+			using Stream = asio::ssl::stream<tcp::socket>;
+			using MessageCb = std::function<void(std::string)>;
+			using CloseCb = std::function<void()>;
+
+			// idleTimeout:  drop the connection if no frame at all arrives for this long
+			// pingInterval: send a Ping this often (0 = don't; the peer's pings are still answered)
+			Channel(tcp::socket socket, asio::ssl::context& ctx, std::chrono::seconds idleTimeout,
+				std::chrono::seconds pingInterval);
+
+			Stream& stream() { return stream_; }
+			asio::any_io_executor executor() { return stream_.get_executor(); }
+
+			// Begin the read loop (call after the TLS handshake, on the io thread).
+			// onMessage is called for every application message, onClose exactly once when the
+			// connection is gone (peer closed, error, timeout or close()).
+			void start(MessageCb onMessage, CloseCb onClose);
+
+			void send(std::string message);  // thread-safe, queued; throws if message > kMaxMessage
+			void close();                    // thread-safe
+
+			// Ties the lifetime of an object (e.g. the ssl::context this stream was created from)
+			// to the Channel, so it is guaranteed to outlive the stream.
+			void keepAlive(std::shared_ptr<void> obj) { keep_ = std::move(obj); }
+
+		private:
+			static asio::awaitable<void> readLoop(std::shared_ptr<Channel> self);
+			static asio::awaitable<void> writeLoop(std::shared_ptr<Channel> self);
+			static asio::awaitable<void> pingLoop(std::shared_ptr<Channel> self);
+
+			void enqueue(FrameType type, std::string payload);
+			void armIdle();
+			void closeNow();  // io thread only
+
+			std::shared_ptr<void> keep_;  // declared first => destroyed after stream_
+			Stream stream_;
+			asio::steady_timer idle_;
+			asio::steady_timer ping_;
+			std::chrono::seconds idleTimeout_;
+			std::chrono::seconds pingInterval_;
+			std::deque<std::string> outq_;
+			bool writing_ = false;
+			bool closed_ = false;
+			MessageCb onMessage_;
+			CloseCb onClose_;
+
+			tcp::endpoint _endpoint;
+		};
+
+	}
+}

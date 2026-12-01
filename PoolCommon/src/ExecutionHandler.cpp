@@ -29,13 +29,14 @@ namespace CommonLib
 			delete _loadData;
 	}
 
-	void ExecutionHandler::Init(Ref<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions)
+	void ExecutionHandler::Init(std::shared_ptr<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions, std::shared_ptr<Data> data)
 	{
 		loginfo("Init execution handler");
 		_maxConcurrentExecutions = maxConcurrentExecutions > 0 ? maxConcurrentExecutions : 1;
 		_populationSize = _maxConcurrentExecutions * 2;
 		_threadpool = threadpool;
 		_settings = settings;
+		_data = data;
 	}
 
 	ExecutionHandler* ExecutionHandler::GetSingleton()
@@ -132,7 +133,7 @@ namespace CommonLib
 		if (!_registeredFactories) {
 			_registeredFactories = !_registeredFactories;
 			Functions::RegisterFactory(Functions::ExecInitExecutionsCallback::GetTypeStatic(), Functions::ExecInitExecutionsCallback::Create);
-			Functions::RegisterFactory(Functions::WriteTestInputCallback::GetTypeStatic(), Functions::WriteTestInputCallback::Create);
+			Functions::RegisterFactory(Functions::WriteExecutionInputCallback::GetTypeStatic(), Functions::WriteExecutionInputCallback::Create);
 		}
 	}
 
@@ -396,7 +397,7 @@ namespace CommonLib
 		// if successful: add test to list of active tests and update _currentTests
 		// give test its first _input on startup
 		// if unsuccessful: report error and complete test-case as failed
-		if (!Processes::StartPUTProcess(exec))
+		if (!Processes::StartPUTProcess(exec.get()))
 		{
 			exec->_exitreason = Execution::ExitReason::InitError;
 			// invalidate so no more functions can be called on the test
@@ -1042,8 +1043,9 @@ namespace CommonLib
 		}
 	}
 
-	void ExecutionHandler::InitializeEarly(LoadResolver* /*resolver*/)
+	void ExecutionHandler::InitializeEarly(LoadResolver* resolver)
 	{
+		_data = resolver->GetData();
 	}
 
 	void ExecutionHandler::InitializeLate(LoadResolver* resolver)
@@ -1176,7 +1178,7 @@ namespace CommonLib
 			return dynamic_pointer_cast<BaseFunction>(ptr);
 		}
 
-		void WriteTestInputCallback::Run()
+		void WriteExecutionInputCallback::Run()
 		{
 			if (_exec && data != nullptr) {
 				size_t offset = 0;
@@ -1202,32 +1204,26 @@ namespace CommonLib
 			}
 		}
 
-		std::shared_ptr<BaseFunction> WriteTestInputCallback::DeepCopy()
+		std::shared_ptr<BaseFunction> WriteExecutionInputCallback::DeepCopy()
 		{
 			// not copyable
-			auto ptr = std::make_shared<WriteTestInputCallback>();
+			auto ptr = std::make_shared<WriteExecutionInputCallback>();
 			return dynamic_pointer_cast<BaseFunction>(ptr);
 		}
 
-		bool WriteTestInputCallback::ReadData(std::istream*, size_t&, size_t, LoadResolver*)
+		bool WriteExecutionInputCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver*)
 		{
-			_test = {};
+			_exec = {};
 			return true;
 		}
 
-		bool WriteTestInputCallback::ReadData(unsigned char*, size_t&, size_t, LoadResolver*)
+		bool WriteExecutionInputCallback::WriteData(Buffer::ArrayBuffer& buffer)
 		{
-			_test = {};
+			SAVE_WRITE_EXPR(BaseFunction::WriteData(buffer));
 			return true;
 		}
 
-		bool WriteTestInputCallback::WriteData(std::ostream* buffer, size_t& offset)
-		{
-			BaseFunction::WriteData(buffer, offset);
-			return true;
-		}
-
-		unsigned char* WriteTestInputCallback::GetData(size_t& size)
+		unsigned char* WriteExecutionInputCallback::GetData(size_t& size)
 		{
 			unsigned char* buffer = new unsigned char[GetLength()];
 			size_t offset = 0;
@@ -1236,14 +1232,14 @@ namespace CommonLib
 			return buffer;
 		}
 
-		size_t WriteTestInputCallback::GetLength()
+		size_t WriteExecutionInputCallback::GetLength()
 		{
 			return BaseFunction::GetLength();
 		}
 
-		void WriteTestInputCallback::Dispose()
+		void WriteExecutionInputCallback::Dispose()
 		{
-			_test.reset();
+			_exec.reset();
 			if (data != nullptr)
 				delete[] data;
 			data = nullptr;

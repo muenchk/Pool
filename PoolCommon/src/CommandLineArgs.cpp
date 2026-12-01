@@ -1,5 +1,10 @@
 #include "CommandLineArgs.h"
 
+size_t Hashing::hash(CommonLib::CommandLineArgs& cmdArgs)
+{
+	return cmdArgs.hash();
+}
+
 namespace CommonLib
 {
 
@@ -56,5 +61,13 @@ namespace CommonLib
 	{
 		_cmdArgsLinux.clear();
 		_cmdArgsWindows.clear();
+	}
+
+	size_t CommandLineArgs::hash()
+	{
+		size_t hs = std::hash<std::string>{}(_cmdArgsLinux);
+		hs = hs ^ (std::hash<std::string>{}(_cmdArgsWindows) << 1);
+
+		return hs;
 	}
 }

@@ -248,10 +248,11 @@ namespace CommonLib
 		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
 		T* As()
 		{
-			if (T::GetTypeStatic() == GetType())
+			if constexpr (requires { T::kFormType; }) {
+				if (GetType() != T::kFormType)
+					return nullptr;
+			} else
 				return dynamic_cast<T*>(this);
-			else
-				return nullptr;
 		}
 
 		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>

@@ -3,7 +3,10 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 set(SOURCE_FILES
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
 	"${SOURCE_DIR}/BufferOperations.cpp"
+	"${SOURCE_DIR}/Network/Channel.cpp"
+	"${SOURCE_DIR}/Network/CertificateManager.cpp"
 	"${SOURCE_DIR}/CommandLineArgs.cpp"
+	"${SOURCE_DIR}/CommonLib.cpp"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/Executable.cpp"
 	"${SOURCE_DIR}/Execution.cpp"
@@ -27,7 +30,10 @@ else()
 set(SOURCE_FILES
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
 	"${SOURCE_DIR}/BufferOperations.cpp"
+	"${SOURCE_DIR}/Network/Channel.cpp"
+	"${SOURCE_DIR}/Network/CertificateManager.cpp"
 	"${SOURCE_DIR}/CommandLineArgs.cpp"
+	"${SOURCE_DIR}/CommonLib.cpp"
 	"${ROOT_DIR}/DeathHandler/death_handler.cc"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/Executable.cpp"

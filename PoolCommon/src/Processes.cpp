@@ -196,7 +196,7 @@ namespace CommonLib
 			return argus;
 		}
 
-		bool StartPUTProcess(Ref<Execution> exec)
+		bool StartPUTProcess(Execution* exec)
 		{
 			std::string app = exec && exec->_executable ? exec->_executable->GetPath() : "";
 			if (app == "")
@@ -391,7 +391,7 @@ namespace CommonLib
 #	include <cstdlib>
 #	include <tchar.h>
 
-		bool StartPUTProcess(Ref<Execution> exec)
+		bool StartPUTProcess(Execution* exec)
 		{
 			StartProfiling;
 
