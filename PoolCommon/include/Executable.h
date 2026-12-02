@@ -26,6 +26,8 @@ namespace CommonLib
 		void Init();
 
 	public:
+		static const uint32_t kFormType = FormType::Executable;
+
 		struct ApplicationType
 		{
 			enum ApplicationTypes
@@ -42,7 +44,7 @@ namespace CommonLib
 		virtual void InitializeLate(LoadResolver* resolver);
 		virtual void Delete();
 		virtual void Clear();
-		virtual int32_t GetType() {
+		virtual uint32_t GetType() {
 			return FormType::Executable;
 		}
 

@@ -150,7 +150,7 @@ namespace CommonLib
 		/// Returns the formtype
 		/// </summary>
 		/// <returns></returns>
-		virtual int32_t GetType() = 0;
+		virtual uint32_t GetType() = 0;
 		/// <summary>
 		/// Returns the formid of the instance
 		/// </summary>
@@ -560,7 +560,8 @@ namespace CommonLib
 			TaskController = 'TASC',
 			InputSingle = 'INPS',
 			InputMulti = 'INPM',
-			Executable = 'EXE_'
+			Executable = 'EXE_',
+			Computer = 'COMP',
 		};
 	};
 }

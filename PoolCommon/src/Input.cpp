@@ -57,7 +57,7 @@ namespace CommonLib
 		_input = "";
 		_returnedInput = false;
 	}
-	int32_t InputSingle::GetType()
+	uint32_t InputSingle::GetType()
 	{
 		return FormType::InputSingle;
 	}
@@ -190,7 +190,7 @@ namespace CommonLib
 		_list.clear();
 		_list.shrink_to_fit();
 	}
-	int32_t InputMulti::GetType()
+	uint32_t InputMulti::GetType()
 	{
 		return FormType::InputSingle;
 	}

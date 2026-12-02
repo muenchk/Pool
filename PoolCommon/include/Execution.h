@@ -283,6 +283,9 @@ namespace CommonLib
 		size_t __hash = 0;
 		friend size_t Hashing::hash(Execution* node);
 
+	public:
+		static const uint32_t kFormType = FormType::Execution;
+
 		size_t GetDataSize();
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer) override;
 		virtual bool ReadData(Buffer::ArrayBuffer&, LoadResolver* resolver) override;
@@ -296,7 +299,7 @@ namespace CommonLib
 		/// </summary>
 		/// <param name="resolver"></param>
 		virtual void InitializeLate(LoadResolver* resolver);
-		virtual int32_t GetType()
+		virtual uint32_t GetType()
 		{
 			return FormType::Execution;
 		}

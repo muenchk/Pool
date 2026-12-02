@@ -162,6 +162,8 @@ namespace CommonLib
 		uint64_t lasttasks = 0;
 
 	public:
+		static const uint32_t kFormType = FormType::TaskController;
+
 		/// <summary>
 		/// Returns a singleton for the TaskController class
 		/// </summary>
@@ -409,7 +411,7 @@ namespace CommonLib
 		/// </summary>
 		/// <param name="resolver"></param>
 		void InitializeLate(LoadResolver* resolver) override;
-		int32_t GetType() override
+		uint32_t GetType() override
 		{
 			return FormType::TaskController;
 		}

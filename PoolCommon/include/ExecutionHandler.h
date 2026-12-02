@@ -326,6 +326,8 @@ namespace CommonLib
 		LoadData* _loadData = nullptr;
 
 	public:
+		static const uint32_t kFormType = FormType::ExecutionHandler;
+
 		ExecutionHandler();
 		virtual ~ExecutionHandler();
 
@@ -459,11 +461,7 @@ namespace CommonLib
 		/// </summary>
 		/// <param name="resolver"></param>
 		void InitializeLate(LoadResolver* resolver) override;
-		static int32_t GetTypeStatic()
-		{
-			return FormType::ExecutionHandler;
-		}
-		int32_t GetType() override
+		uint32_t GetType() override
 		{
 			return FormType::ExecutionHandler;
 		}

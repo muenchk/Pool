@@ -94,6 +94,7 @@ namespace CommonLib
 		bool _returnedInput = false;
 
 	public:
+		static const uint32_t kFormType = FormType::InputSingle;
 		virtual size_t GetDataSize();
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 		virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver);
@@ -102,7 +103,7 @@ namespace CommonLib
 		virtual void Delete();
 		virtual bool CanDelete();
 		virtual void Clear();
-		virtual int32_t GetType();
+		virtual uint32_t GetType();
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();
@@ -132,6 +133,7 @@ namespace CommonLib
 		std::deque<std::string> _list = {};
 
 	public:
+		static const uint32_t kFormType = FormType::InputMulti;
 		virtual size_t GetDataSize();
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 		virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver);
@@ -140,7 +142,7 @@ namespace CommonLib
 		virtual void Delete();
 		virtual bool CanDelete();
 		virtual void Clear();
-		virtual int32_t GetType();
+		virtual uint32_t GetType();
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();

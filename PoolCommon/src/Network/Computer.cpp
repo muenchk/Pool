@@ -1,0 +1,169 @@
+#include "Network/Computer.h"
+
+#include "Utility.h"
+
+namespace CommonLib
+{
+	namespace Network
+	{
+		std::string MacAddress::string()
+		{
+			return Utility::GetHex(addr[0]) + "::" +
+			       Utility::GetHex(addr[1]) + "::" +
+			       Utility::GetHex(addr[2]) + "::" +
+			       Utility::GetHex(addr[3]) + "::" +
+			       Utility::GetHex(addr[4]) + "::" +
+			       Utility::GetHex(addr[5]);
+		}
+
+		std::string IPAddress::string()
+		{
+			return std::to_string(addr[0]) + "." +
+			       std::to_string(addr[1]) + "." +
+			       std::to_string(addr[2]) + "." +
+			       std::to_string(addr[3]);
+		}
+
+
+		size_t Computer::GetDataSize()
+		{
+			size_t sz = ISerializable::GetDataSize()  // form stuff
+			            + 4                           // version
+			            + 4                           // computer type
+			            + 4                           // os type
+			            + 6 + 8                       // mac address
+			            + 4 + 8                       // ip address
+				;
+			sz += Buffer::_sizeof(_name);
+			sz += Buffer::_sizeof(_os);
+
+			return sz;
+		}
+
+		bool Computer::WriteData(Buffer::ArrayBuffer& buffer)
+		{
+			SAVE_WRITE_EXPR(ISerializable::WriteData(buffer));
+
+			SAVE_WRITE(buffer, uint32_t, version);
+			SAVE_WRITE(buffer, uint32_t, (uint32_t)_type);
+			SAVE_WRITE(buffer, uint32_t, (uint32_t)_osType);
+			SAVE_WRITE_BUFFER(buffer, _ip.addr, 4);
+			SAVE_WRITE_BUFFER(buffer, _mac.addr, 6);
+			SAVE_WRITE(buffer, std::string, _name);
+			SAVE_WRITE(buffer, std::string, _os);
+
+			return true;
+		}
+
+		bool Computer::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
+		{
+			ISerializable::ReadData(buffer, resolver);
+
+			uint32_t vers = buffer.Read<uint32_t>();
+			switch (vers) {
+			case 0x1:
+				{
+					_computerType = (ComputerType)buffer.Read<uint32_t>();
+					_osType = (OSType)buffer.Read<uint32_t>();
+					buffer.Read(_ip.addr, 4);
+					buffer.Read(_mac.addr, 6);
+					_name = buffer.Read<std::string>();
+					_os = buffer.Read<std::string>();
+				}
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		void Computer::InitializeEarly(LoadResolver* resolver)
+		{
+			// nothing to do
+		}
+
+		void Computer::InitializeLate(LoadResolver* resolver)
+		{
+			// nothing to do
+		}
+
+		void Computer::Delete()
+		{
+			Clear();
+		}
+
+		bool Computer::CanDelete()
+		{
+			return true;
+		}
+
+		void Computer::Clear()
+		{
+			// nothing to do really
+		}
+
+		uint32_t Computer::GetType()
+		{
+			return FormType::Computer;
+		}
+
+		std::string Computer::GetName()
+		{
+			return _name;
+		}
+
+		void Computer::SetName(std::string name)
+		{
+			_name = name;
+		}
+
+		IPAddress Computer::GetIPAddress()
+		{
+			return _ip;
+		}
+
+		void Computer::SetIPAddress(IPAddress ip)
+		{
+			_ip = ip;
+		}
+		
+		MacAddress Computer::GetMacAddresss()
+		{
+			return _mac;
+		}
+
+		void Computer::SetMacAddress(MacAddress mac)
+		{
+			_mac = mac;
+		}
+
+		ComputerType Computer::GetComputerType()
+		{
+			return _computerType;
+		}
+
+		void Computer::SetComputerType(ComputerType type)
+		{
+			_computerType = type;
+		} 
+
+		std::string Computer::GetOS()
+		{
+			return _os;
+		}
+
+		void Computer::SetOS(std::string os)
+		{
+			_os = os;
+		}
+
+		OSType Computer::GetOSType()
+		{
+			return _osType;
+		}
+
+		void Computer::SetOSType(OSType type)
+		{
+			_osType = type;
+		}
+	}
+}
