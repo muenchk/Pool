@@ -1,11 +1,26 @@
 #pragma once
 
 #include "Serializable.h"
+#include "Settings.h"
+#include "Function.h"
 
 namespace CommonLib
 {
+	class LoadResolver;
+
 	class Data
 	{
+		// static
+
+		/// <summary>
+		/// runtime registry for Function-classes. factory functions for the classes are registered with their respective classid
+		/// </summary>
+		static inline std::unordered_map<uint64_t, IFunctionFactory*> _functionFactories;
+		/// <summary>
+		/// runtime registry for serializable forms.
+		/// </summary>
+		static inline std::unordered_map<uint64_t, ISerializableFactory*> _formFactories;
+
 	private:
 		/// <summary>
 		/// central hashmap for storing forms
@@ -34,6 +49,52 @@ namespace CommonLib
 		/// </summary>
 		std::atomic_flag _nextFormIDLock = ATOMIC_FLAG_INIT;
 
+		LoadResolver* lresolve = nullptr;
+
+		friend class LoadResolver;
+		/// <summary>
+		/// map of all available saves and their pathes
+		/// </summary>
+		std::map<int32_t, std::filesystem::path> _availableSaves;
+		/// <summary>
+		/// list of saves that the current save depends on
+		/// </summary>
+		std::vector<int32_t> _priorSaves;
+		/// <summary>
+		/// number of the next save
+		/// </summary>
+		int32_t _saveNumber = 1;
+		/// <summary>
+		/// number of the savefile that has been loaded
+		/// </summary>
+		int32_t _loadedSaveNumber = 0;
+
+		/// <summary>
+		/// the begin of the current session
+		/// </summary>
+		std::chrono::steady_clock::time_point _sessionBegin = std::chrono::steady_clock::now();
+		/// <summary>
+		/// total runtime up till the last savefile
+		/// </summary>
+		std::chrono::nanoseconds _runtime = std::chrono::nanoseconds(0);
+
+		/// <summary>
+		/// pointer to the global settings holder for this session
+		/// </summary>
+		std::shared_ptr<Settings> _settings;
+
+		struct LoadSaveAction
+		{
+			bool active = false;
+			uint64_t totalRecords = 0;
+			uint64_t currentRecord = 0;
+			uint64_t bytes = 0;
+
+			std::string status = "Idling...";
+		};
+
+		LoadSaveAction _loadSave;
+
 		/// <summary>
 		/// creates a new form without registering it
 		/// </summary>
@@ -43,26 +104,75 @@ namespace CommonLib
 		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
 		Ref<T> MakeForm()
 		{
-			return new T();
+			if constexpr (requires { T::kFormType; }) {
+				// if theres a static type var we look that up
+				if (_formFactories.contains(T::kFormType)) {
+					return _formFactories.at(T::kFormType)->CreateForm(this);
+				}
+			} else {
+				// otherwise we need to get the type using a temporary object
+				uint64_t type = T().GetType();
+				if (_formFactories.contains(type)) {
+					return _formFactories.at(type)->CreateForm(this);
+				}
+			}
+			// if no factory was registered return empty
+			return nullptr;
 		}
 
+		Ref<ISerializable> MakeForm(uint64_t type)
+		{
+			if (_formFactories.contains(type)) {
+				return _formFactories.at(type)->CreateForm(this);
+			}
+			// if no factory was registered return empty
+			return nullptr;
+		}
+
+		void ReadFormAndRegister(Buffer::ArrayBuffer& buffer);
+		Buffer::ArrayBuffer& CreateRecord(Ref<ISerializable> form);
+
+		/// <summary>
+		/// returns the name of the savefile and migrates internal state to the next save number
+		/// </summary>
+		std::string GetSaveName();
+		/// <summary>
+		/// only returns the name of the next save file
+		/// </summary>
+		/// <returns></returns>
+		std::string GetSaveNameOnly();
+
+		/// <summary>
+		/// loads the savefile at the given path
+		/// </summary>
+		/// <param name="path"></param>
+		/// <param name="settings"></param>
+		/// <param name="ignorepriorsaves"></param>
+		void LoadIntern(std::filesystem::path path, std::shared_ptr<Settings> settings, bool ignorepriorsaves = false);
+
 	public:
+		Data();
+
 		void Init();
 
 		static Data* GetSingleton();
 
-		void DeleteForm(Ref<ISerializable> form);
+		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
+
+		static void RegisterFunctionFactory(uint64_t functionType, IFunctionFactory* factory);
 
 		/// <summary>
 		/// Creates a new form and registers it with the storage
 		/// </summary>
 		/// <typeparam name="T">The type of form to be created</typeparam>
 		/// <typeparam name=""></typeparam>
-		/// <returns></returns>
+		/// <returns>a registered form, or nullptr if the form cannot be created</returns>
 		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
 		Ref<T> CreateForm()
 		{
 			auto form = MakeForm<T>();
+			if (!form)
+				return nullptr;
 			FormID formid = 0;
 			{
 				Spinlock guard(_nextFormIDLock);
@@ -74,8 +184,10 @@ namespace CommonLib
 				_hashmap.insert_or_assign(formid, dynamic_pointer_cast<ISerializable>(form));
 			}
 			form->SetChanged();
-			return ptr;
+			return form;
 		}
+
+		Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer);
 
 		/// <summary>
 		/// Registers an exsting form with the storage (optionally gives the form a new form id)
@@ -132,5 +244,27 @@ namespace CommonLib
 				return false;
 			}
 		}
+
+		template <class T, typename = std::enable_if<std::is_base_of<IFunction, T>::value>>
+		std::shared_ptr<T> CreateFunction()
+		{
+			if constexpr (requires { T::GetTypeStatic(); }) {
+				// if theres a static type var we look that up
+				if (_functionFactories.contains(T::GetTypeStatic())) {
+					return _functionFactories.at(T::GetTypeStatic())->CreateForm(this);
+				}
+			} else {
+				// otherwise we need to get the type using a temporary object
+				uint64_t type = T().GetType();
+				if (_functionFactories.contains(type)) {
+					return _functionFactories.at(type)->CreateForm(this);
+				}
+			}
+			// if no factory was registered return empty
+			return nullptr;
+		}
+		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
+
+		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
 	};
 }

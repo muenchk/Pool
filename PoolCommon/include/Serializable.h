@@ -96,6 +96,12 @@ namespace CommonLib
 		/// <returns></returns>
 		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 		/// <summary>
+		/// reads only the forms type for object creation
+		/// </summary>
+		/// <param name="buffer"></param>
+		/// <returns></returns>
+		static uint32_t ReadType(Buffer::ArrayBuffer& buffer);
+		/// <summary>
 		/// reads all relevant information of this instance from the buffer
 		/// </summary>
 		/// <param name="buffer"></param>
@@ -282,6 +288,12 @@ namespace CommonLib
 			if (form->use_count() == 0)
 				return std::string("[") + typeid(T).name() + "<" + form->GetName() + "><" + GetHex(form->GetFormID()) + ">]";
 		}
+	};
+
+	class ISerializableFactory
+	{
+	public:
+		virtual ISerializable* CreateForm(Data* data) = 0;
 	};
 
 	

@@ -14,9 +14,11 @@ namespace CommonLib
 
 	size_t ISerializable::GetDataSize()
 	{
-		size_t size_1 = 4     // version
-		                + 8   // _formid
-		                + 8;  // _flags
+		size_t size_1 = 8    // type
+		                + 4  // version
+		                + 8  // _formid
+		                + 8  // _flags
+			;
 
 		size_1 += _flags.GetDataSize();
 
@@ -25,6 +27,7 @@ namespace CommonLib
 
 	bool ISerializable::WriteData(Buffer::ArrayBuffer& buffer)
 	{
+		SAVE_WRITE(buffer, uint64_t, GetType());
 		SAVE_WRITE(buffer, uint32_t, formversion);
 		SAVE_WRITE(buffer, FormID, _formid);
 		SAVE_WRITE_EXPR(_flags.WriteData(buffer));
@@ -32,6 +35,11 @@ namespace CommonLib
 		__saved = true;
 
 		return true;
+	}
+
+	uint32_t ISerializable::ReadType(Buffer::ArrayBuffer& buffer)
+	{
+		return buffer.Read<uint64_t>();
 	}
 
 	bool ISerializable::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* /*resolver*/)

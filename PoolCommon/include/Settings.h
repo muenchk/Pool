@@ -29,6 +29,34 @@ namespace CommonLib
 		bool _resetTasks = false;
 	};
 
+	struct DataSettings
+	{
+		/// <summary>
+		/// path where save files are stored
+		/// </summary>
+		std::filesystem::path _savePath = std::filesystem::path(".") / "saves";
+		/// <summary>
+		/// paths where backups are stored periodically
+		/// </summary>
+		std::filesystem::path _backupPath = std::filesystem::path(".") / "backups";
+		/// <summary>
+		/// file extension to be used for save files
+		/// </summary>
+		std::filesystem::path _saveExtension = ".save";
+		/// <summary>
+		/// base name of the save files
+		/// </summary>
+		std::filesystem::path _saveFileName = "save";
+		/// <summary>
+		/// how often new save files are created
+		/// </summary>
+		std::chrono::seconds _saveFrequency = std::chrono::seconds(3600);
+		/// <summary>
+		/// how often full backups are created
+		/// </summary>
+		std::chrono::seconds _backupFrequency = std::chrono::seconds(3600 * 24);
+	};
+
 	class Settings
 	{
 	private:
@@ -37,6 +65,7 @@ namespace CommonLib
 		GlobalSettings global;
 		TaskControllerSettings task;
 		ExecutionHandlerSettings exec;
+		DataSettings data;
 
 	public:
 		bool ResetTasks() { return global._resetTasks; }
@@ -48,5 +77,7 @@ namespace CommonLib
 		std::chrono::microseconds Execution_FragmentTimeout() { return exec.fragmentTimeout; }
 		bool Execution_UseTimeout() { return exec.timeout != std::chrono::microseconds(0); }
 		std::chrono::microseconds Execution_Timeout() { return exec.timeout; }
+
+		DataSettings& GetDataSettings() { return data; }
 	};
 }

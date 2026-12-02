@@ -1,6 +1,31 @@
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")
 
 set(SOURCE_FILES
+
+	"${ROOT_DIR}/include/BufferOperations.h"
+	"${ROOT_DIR}/include/CommandLineArgs.h"
+	"${ROOT_DIR}/include/CommonLib.h"
+	"${ROOT_DIR}/include/Data.h"
+	"${ROOT_DIR}/include/Executable.h"
+	"${ROOT_DIR}/include/Execution.h"
+	"${ROOT_DIR}/include/ExecutionHandler.h"
+	"${ROOT_DIR}/include/Flags.h"
+	"${ROOT_DIR}/include/Function.h"
+	"${ROOT_DIR}/include/Hashing.h"
+	"${ROOT_DIR}/include/Input.h"
+	"${ROOT_DIR}/include/IPCommManager.h"
+	"${ROOT_DIR}/include/LoadResolver.h"
+	"${ROOT_DIR}/include/Logging.h"
+	"${ROOT_DIR}/include/LZMAStreambuf.h"
+	"${ROOT_DIR}/include/Processes.h"
+	"${ROOT_DIR}/include/Serializable.h"
+	"${ROOT_DIR}/include/Settings.h"
+	"${ROOT_DIR}/include/TaskController.h"
+	"${ROOT_DIR}/include/Threading.h"
+	"${ROOT_DIR}/include/Types.h"
+	"${ROOT_DIR}/include/Util.h"
+	"${ROOT_DIR}/include/Utility.h"
+
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
 	"${SOURCE_DIR}/BufferOperations.cpp"
 	"${SOURCE_DIR}/Network/Channel.cpp"
@@ -29,6 +54,31 @@ set(SOURCE_FILES
 else()
 
 set(SOURCE_FILES
+
+	"${ROOT_DIR}/include/BufferOperations.h"
+	"${ROOT_DIR}/include/CommandLineArgs.h"
+	"${ROOT_DIR}/include/CommonLib.h"
+	"${ROOT_DIR}/include/Data.h"
+	"${ROOT_DIR}/include/Executable.h"
+	"${ROOT_DIR}/include/Execution.h"
+	"${ROOT_DIR}/include/ExecutionHandler.h"
+	"${ROOT_DIR}/include/Flags.h"
+	"${ROOT_DIR}/include/Function.h"
+	"${ROOT_DIR}/include/Hashing.h"
+	"${ROOT_DIR}/include/Input.h"
+	"${ROOT_DIR}/include/IPCommManager.h"
+	"${ROOT_DIR}/include/LoadResolver.h"
+	"${ROOT_DIR}/include/Logging.h"
+	"${ROOT_DIR}/include/LZMAStreambuf.h"
+	"${ROOT_DIR}/include/Processes.h"
+	"${ROOT_DIR}/include/Serializable.h"
+	"${ROOT_DIR}/include/Settings.h"
+	"${ROOT_DIR}/include/TaskController.h"
+	"${ROOT_DIR}/include/Threading.h"
+	"${ROOT_DIR}/include/Types.h"
+	"${ROOT_DIR}/include/Util.h"
+	"${ROOT_DIR}/include/Utility.h"
+
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
 	"${SOURCE_DIR}/BufferOperations.cpp"
 	"${SOURCE_DIR}/Network/Channel.cpp"
