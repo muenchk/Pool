@@ -12,10 +12,15 @@ namespace CommonLib
 	{
 	private:
 		std::string _current = "";
+		Data* _data = nullptr;
 
 		bool _resetTasks = false;
 
 	public:
+		LoadResolver(Data* data) {
+			_data = data;
+		}
+
 		using TaskFn = std::function<void()>;
 
 		class TaskDelegate

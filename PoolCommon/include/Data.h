@@ -7,6 +7,8 @@
 namespace CommonLib
 {
 	class LoadResolver;
+	class TaskController;
+	class ExecutionHandler;
 
 	class Data
 	{
@@ -69,6 +71,8 @@ namespace CommonLib
 		/// </summary>
 		int32_t _loadedSaveNumber = 0;
 
+		static const uint32_t saveversion = 0x1;
+
 		/// <summary>
 		/// the begin of the current session
 		/// </summary>
@@ -83,12 +87,17 @@ namespace CommonLib
 		/// </summary>
 		std::shared_ptr<Settings> _settings;
 
+		Ref<TaskController> _taskController;
+		Ref<ExecutionHandler> _executionHandler;
+
 		struct LoadSaveAction
 		{
 			bool active = false;
 			uint64_t totalRecords = 0;
 			uint64_t currentRecord = 0;
 			uint64_t bytes = 0;
+			std::mutex _savelock;
+			bool loaded = false;
 
 			std::string status = "Idling...";
 		};
@@ -129,7 +138,7 @@ namespace CommonLib
 			return nullptr;
 		}
 
-		void ReadFormAndRegister(Buffer::ArrayBuffer& buffer);
+		Ref<ISerializable> ReadFormAndRegister(Buffer::ArrayBuffer& buffer);
 		Buffer::ArrayBuffer& CreateRecord(Ref<ISerializable> form);
 
 		/// <summary>
@@ -148,10 +157,11 @@ namespace CommonLib
 		/// <param name="path"></param>
 		/// <param name="settings"></param>
 		/// <param name="ignorepriorsaves"></param>
-		void LoadIntern(std::filesystem::path path, std::shared_ptr<Settings> settings, bool ignorepriorsaves = false);
+		void LoadIntern(std::filesystem::path path, bool ignorepriorsaves = false);
 
 	public:
 		Data();
+		~Data();
 
 		void Init();
 
@@ -266,5 +276,11 @@ namespace CommonLib
 		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
 
 		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
+
+		bool Load(std::shared_ptr<Settings> settings);
+
+		void CreateSession(std::shared_ptr<Settings> settings);
+
+		void Save(std::shared_ptr<IFunction> callback);
 	};
 }

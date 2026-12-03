@@ -17,6 +17,8 @@
 #include "Logging.h"
 #include <cassert>
 
+namespace CommonLib
+	
 
 Streambuf::Streambuf(std::istream* pIn) :
 	_bufferSize(2097152),  // free to chose
@@ -344,4 +346,6 @@ int LZMAStreambuf::overflow(int c)
 			}
 		}
 	}
+}
+
 }

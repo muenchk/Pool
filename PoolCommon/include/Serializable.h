@@ -20,6 +20,7 @@ namespace CommonLib
 {
 	class LoadResolver;
 	class ISerializable;
+	class Data;
 
 	typedef uint64_t FormID;
 

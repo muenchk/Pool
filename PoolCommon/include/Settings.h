@@ -7,7 +7,7 @@ namespace CommonLib
 		int32_t numLightThreads = 0;
 		int32_t numMediumThreads = 0;
 		int32_t numHeavyThreads = 0;
-		int32_t numAllThreads = 0;
+		int32_t numAllThreads = 1;
 	};
 
 	struct ExecutionHandlerSettings
@@ -29,6 +29,12 @@ namespace CommonLib
 		bool _resetTasks = false;
 	};
 
+	enum class CompressionAlgorithm
+	{
+		None,
+		LZMA,
+	};
+
 	struct DataSettings
 	{
 		/// <summary>
@@ -48,6 +54,11 @@ namespace CommonLib
 		/// </summary>
 		std::filesystem::path _saveFileName = "save";
 		/// <summary>
+		/// save number to load.
+		/// -1 <> load most recent
+		/// </summary>
+		int32_t _saveToLoad = -1;
+		/// <summary>
 		/// how often new save files are created
 		/// </summary>
 		std::chrono::seconds _saveFrequency = std::chrono::seconds(3600);
@@ -55,6 +66,12 @@ namespace CommonLib
 		/// how often full backups are created
 		/// </summary>
 		std::chrono::seconds _backupFrequency = std::chrono::seconds(3600 * 24);
+
+		bool _incrementalSaveFiles = true;
+		int32_t _createFullSaveEvery = 100;
+
+		CompressionAlgorithm _compressionAlgorithm = CompressionAlgorithm::None;
+		int32_t _compressionLevel = 0;
 	};
 
 	class Settings
@@ -79,5 +96,6 @@ namespace CommonLib
 		std::chrono::microseconds Execution_Timeout() { return exec.timeout; }
 
 		DataSettings& GetDataSettings() { return data; }
+		TaskControllerSettings GetTaskControllerSettings() { return task; }
 	};
 }
