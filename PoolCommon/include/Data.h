@@ -51,7 +51,7 @@ namespace CommonLib
 		/// </summary>
 		std::atomic_flag _nextFormIDLock = ATOMIC_FLAG_INIT;
 
-		LoadResolver* lresolve = nullptr;
+		LoadResolver* _lresolve = nullptr;
 
 		friend class LoadResolver;
 		/// <summary>
@@ -98,6 +98,7 @@ namespace CommonLib
 			uint64_t bytes = 0;
 			std::mutex _savelock;
 			bool loaded = false;
+			bool error = false;
 
 			std::string status = "Idling...";
 		};
@@ -282,5 +283,27 @@ namespace CommonLib
 		void CreateSession(std::shared_ptr<Settings> settings);
 
 		void Save(std::shared_ptr<IFunction> callback);
+
+		void Run();
+		void Stop(bool stopHandlers = true);
+
+		Ref<TaskController> GetTaskController();
+		Ref<ExecutionHandler> GetExecutionHandler();
+
+		std::shared_ptr<Settings> GetSettings();
+
+		size_t GetHashmapSize();
+
+		
+		enum class VisitAction
+		{
+			None,
+			DeleteForm,
+		};
+		/// <summary>
+		/// Applies the [visitor] function to all forms in the hashmap
+		/// </summary>
+		/// <param name="visitor">predicate that is applied to all database entries</param>
+		void Visit(std::function<VisitAction(Ref<ISerializable>)> visitor);
 	};
 }

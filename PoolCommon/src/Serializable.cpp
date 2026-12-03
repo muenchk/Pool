@@ -12,6 +12,11 @@ namespace CommonLib
 		_formid = formid;
 	}
 
+	void ISerializable::UpdateHash()
+	{
+		__hash = Hash();
+	}
+
 	size_t ISerializable::GetDataSize()
 	{
 		size_t size_1 = 8    // type
@@ -116,10 +121,11 @@ namespace CommonLib
 	{
 		__changed ^= __changed;
 		__flaghash = _flags.Hash();
+		__hash = Hash();
 	}
 	bool ISerializable::HasChanged()
 	{
-		return __changed || __flaghash != _flags.Hash();
+		return __changed || __flaghash != _flags.Hash() || __hash != Hash();
 	}
 
 	bool ISerializable::WasSaved()

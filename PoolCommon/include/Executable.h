@@ -47,6 +47,7 @@ namespace CommonLib
 		virtual uint32_t GetType() {
 			return FormType::Executable;
 		}
+		virtual size_t Hash();
 
 		Executable() {}
 		Executable(std::string path);

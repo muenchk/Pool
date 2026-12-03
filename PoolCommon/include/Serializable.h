@@ -76,6 +76,7 @@ namespace CommonLib
 		bool __changed = false;
 		bool __saved = false;
 		size_t __flaghash = 0;
+		size_t __hash = 0;
 
 		std::shared_mutex _lock;
 
@@ -168,6 +169,16 @@ namespace CommonLib
 		/// </summary>
 		/// <param name="formid"></param>
 		virtual void SetFormID(FormID formid);
+
+		/// <summary>
+		/// computes a hash of the form
+		/// </summary>
+		/// <returns></returns>
+		virtual size_t Hash() = 0;
+		/// <summary>
+		/// updates the internal hash of the form
+		/// </summary>
+		virtual void UpdateHash();
 
 		/// <summary>
 		/// Attempts to release as much memory as possible

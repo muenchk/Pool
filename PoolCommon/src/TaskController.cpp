@@ -44,6 +44,12 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 }*/
 
+	void TaskController::Start(std::shared_ptr<Settings> settings)
+	{
+		auto& tasksettings = settings->GetTaskControllerSettings();
+		Start(settings, tasksettings.numLightThreads, tasksettings.numMediumThreads, tasksettings.numHeavyThreads, tasksettings.numAllThreads);
+	}
+
 	void TaskController::Start(std::shared_ptr<Settings> settings, int32_t numthreads)
 	{
 		_settings = settings;

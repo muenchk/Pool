@@ -57,7 +57,7 @@ extern int __fcntl_time64(int __fd, int __request, ...) __THROW;
 namespace CommonLib
 {
 
-	Execution::Execution(std::shared_ptr<Functions::BaseFunction> a_callback, uint64_t id) :
+	Execution::Execution(std::shared_ptr<IFunction> a_callback, uint64_t id) :
 		_callback(a_callback)
 	{
 		_identifier = id;
@@ -69,7 +69,7 @@ namespace CommonLib
 		Clear();
 	}
 
-	void Execution::Init(std::shared_ptr<Functions::BaseFunction> a_callback, uint64_t id)
+	void Execution::Init(std::shared_ptr<IFunction> a_callback, uint64_t id)
 	{
 		_callback = a_callback;
 		_identifier = id;
@@ -682,7 +682,6 @@ namespace CommonLib
 		                        + 8                               // form id executable
 			;
 
-
 		auto size = size0x1;
 
 		size += Buffer::ArrayBuffer::GetContainerSize(_reactiontime);
@@ -779,7 +778,7 @@ namespace CommonLib
 						int64_t len = 0;
 						unsigned char* buf = buffer.Read(&len);
 						Buffer::ArrayBuffer abuf(buf, 0, len);
-						_callback = Functions::BaseFunction::Create(abuf, resolver);
+						_callback = resolver->CreateFunction(abuf);
 					}
 					_skipOracle = buffer.Read<bool>();
 
@@ -797,16 +796,14 @@ namespace CommonLib
 
 	void Execution::InitializeEarly(LoadResolver* resolver)
 	{
-		if (_loadData)
-		{
+		if (_loadData) {
 			_input = resolver->ResolveFormID<IInput>(_loadData->inputID);
 			_executable = resolver->ResolveFormID<Executable>(_loadData->executableID);
 		}
 	}
 	void Execution::InitializeLate(LoadResolver* resolver)
 	{
-		if (_loadData)
-		{
+		if (_loadData) {
 			__hash = Hashing::hash(this);
 			delete _loadData;
 			_loadData = nullptr;
@@ -841,6 +838,52 @@ namespace CommonLib
 		if (_valid)
 			InValidate();
 		_callback.reset();
+	}
+
+	size_t Execution::Hash()
+	{
+		size_t hs = 0;
+
+		// running
+		hs = std::hash<bool>{}(_running);
+		// starttime
+		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(_starttime).time_since_epoch()).count()) << 1);
+		// endtime
+		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(_endtime).time_since_epoch()).count()) << 1);
+		// lasttime
+		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(_lasttime).time_since_epoch()).count()) << 1);
+		hs = hs ^ (Hashing::hash(_reactiontime) << 1);
+		// cmd Args
+		hs = hs ^ (Hashing::hash(_cmdArgs) << 1);
+		// script args
+		hs = hs ^ (std::hash<std::string>{}(_scriptArgs) << 1);
+		// input
+		if (auto ptr = _input; ptr) {
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
+		} else {
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
+		}
+		// executable
+		if (auto ptr = _executable; ptr) {
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
+		} else {
+			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
+		}
+		// output
+		hs = hs ^ (std::hash<std::string>{}(_output) << 1);
+		// store output
+		hs = hs ^ (std::hash<bool>{}(_storeoutput) << 1);
+		// identifier
+		hs = hs ^ (std::hash<uint64_t>{}(_identifier) << 1);
+		// exitreason
+		hs = hs ^ (std::hash<uint64_t>{}(_exitreason) << 1);
+		// exitcode
+		hs = hs ^ (std::hash<int32_t>{}(_exitcode) << 1);
+		// skiporacle
+		hs = hs ^ (std::hash<bool>{}(_skipOracle) << 1);
+		// valid
+		hs = hs ^ (std::hash<bool>{}(_valid) << 1);
+		return hs;
 	}
 
 	void Execution::FreeMemory()
@@ -902,45 +945,7 @@ namespace Hashing
 	{
 		if (!exec)
 			return 0;
-		size_t hs = 0;
 
-		// running
-		hs = std::hash<bool>{}(exec->_running);
-		// starttime
-		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_starttime).time_since_epoch()).count()) << 1);
-		// endtime
-		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_endtime).time_since_epoch()).count()) << 1);
-		// lasttime
-		hs = hs ^ (std::hash<uint64_t>{}(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::time_point_cast<std::chrono::nanoseconds>(exec->_lasttime).time_since_epoch()).count()) << 1);
-		hs = hs ^ (Hashing::hash(exec->_reactiontime) << 1);
-		// cmd Args
-		hs = hs ^ (Hashing::hash(exec->_cmdArgs) << 1);
-		// script args
-		hs = hs ^ (std::hash<std::string>{}(exec->_scriptArgs) << 1);
-		// input
-		if (auto ptr = exec->_input; ptr)
-			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
-		else
-			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
-		// executable
-		if (auto ptr = exec->_executable; ptr)
-			hs = hs ^ (std::hash<CommonLib::FormID>{}(ptr->GetFormID()) << 1);
-		else
-			hs = hs ^ (std::hash<CommonLib::FormID>{}(0) << 1);
-		// output
-		hs = hs ^ (std::hash<std::string>{}(exec->_output) << 1);
-		// store output
-		hs = hs ^ (std::hash<bool>{}(exec->_storeoutput) << 1);
-		// identifier
-		hs = hs ^ (std::hash<uint64_t>{}(exec->_identifier) << 1);
-		// exitreason
-		hs = hs ^ (std::hash<uint64_t>{}(exec->_exitreason) << 1);
-		// exitcode
-		hs = hs ^ (std::hash<int32_t>{}(exec->_exitcode) << 1);
-		// skiporacle
-		hs = hs ^ (std::hash<bool>{}(exec->_skipOracle) << 1);
-		// valid
-		hs = hs ^ (std::hash<bool>{}(exec->_valid) << 1);
-		return hs;
+		return exec->Hash();
 	}
 }

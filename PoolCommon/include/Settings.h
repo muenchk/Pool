@@ -96,6 +96,6 @@ namespace CommonLib
 		std::chrono::microseconds Execution_Timeout() { return exec.timeout; }
 
 		DataSettings& GetDataSettings() { return data; }
-		TaskControllerSettings GetTaskControllerSettings() { return task; }
+		TaskControllerSettings& GetTaskControllerSettings() { return task; }
 	};
 }

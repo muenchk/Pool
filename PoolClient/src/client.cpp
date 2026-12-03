@@ -23,7 +23,11 @@ ClientConnection::ClientConnection(CertificateManager& certs, std::string host, 
 asio::ssl::context ClientConnection::makeContext(bool mutual)
 {
 	asio::ssl::context ctx(asio::ssl::context::tls_client);
-	SSL_CTX_set_min_proto_version(ctx.native_handle(), TLS1_2_VERSION);
+	SSL_CTX_set_min_proto_version(ctx.native_handle(), TLS1_3_VERSION);
+	if (SSL_CTX_set1_groups_list(ctx.native_handle(), "X25519MLKEM768") != 1) {
+		logcritical("hybrid PQ group not available - need OpenSSL 3.5+");
+		return;
+	}
 
 	// Trust ONLY our CA - never the system store.
 	ctx.load_verify_file(certs_.caCertPath());

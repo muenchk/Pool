@@ -2,6 +2,8 @@
 
 #include "Serializable.h"
 
+#include <deque>
+
 namespace CommonLib
 {
 	class Settings;
@@ -10,12 +12,6 @@ namespace CommonLib
 
 	class LoadResolver
 	{
-	private:
-		std::string _current = "";
-		Data* _data = nullptr;
-
-		bool _resetTasks = false;
-
 	public:
 		LoadResolver(Data* data) {
 			_data = data;
@@ -73,5 +69,51 @@ namespace CommonLib
 		}
 
 		std::shared_ptr<Data> GetData();
+
+		bool IsFinalSave();
+		void SetFinalSave(bool final = true);
+
+		/// <summary>
+		/// returns the total number of tasks waiting in queue
+		/// </summary>
+		/// <returns>number of waiting tasks</returns>
+		size_t TaskCount() { return _tasks.size() + _latetasks.size(); }
+		size_t TaskCountEarly() { return _tasks.size(); }
+		size_t TaskCountLate() { return _latetasks.size(); }
+
+		/// <summary>
+		/// Executes all tasks waiting in the queue
+		/// </summary>
+		/// <param name="progress">variable incremented and overwritten for each resolved task</param>
+		void ResolveEarly(uint64_t& progress);
+		/// <summary>
+		/// Executes all tasks waiting in the late queue
+		/// </summary>
+		/// <param name="progress">variable incremented and overwritten for each resolved task</param>
+		void ResolveLate(uint64_t& progress);
+
+		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
+
+		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
+
+	private:
+		std::string _current = "";
+		Data* _data = nullptr;
+
+		bool _resetTasks = false;
+		bool _finalSave = false;
+
+		/// <summary>
+		/// task queue for regular tasks
+		/// </summary>
+		std::deque<TaskDelegate*> _tasks;
+		/// <summary>
+		/// task queue for late tasks
+		/// </summary>
+		std::deque<TaskDelegate*> _latetasks;
+		/// <summary>
+		/// mutex for access to task queues
+		/// </summary>
+		std::mutex _lock;
 	};
 }

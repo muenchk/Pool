@@ -31,12 +31,18 @@ Server::Server(CertificateManager& certs, uint16_t port, MessageHandler onMessag
 																			  onMessage_(std::move(onMessage))
 {
 	SSL_CTX* h = ctx_->native_handle();
-	SSL_CTX_set_min_proto_version(h, TLS1_2_VERSION);
+	SSL_CTX_set_min_proto_version(h, TLS1_3_VERSION);
+	if (SSL_CTX_set1_groups_list(h, "X25519MLKEM768") != 1) {
+		logcritical("hybrid PQ group not available - need OpenSSL 3.5+");
+		return;
+	}
 
 	ctx_->use_certificate_chain_file(certs.serverCertPath());
 	ctx_->use_private_key_file(certs.serverKeyPath(), asio::ssl::context::pem);
-	if (SSL_CTX_check_private_key(h) != 1)
+	if (SSL_CTX_check_private_key(h) != 1) {
 		logcritical("server certificate and key don't match");
+		return;
+	}
 
 	// Trust ONLY our private CA for client certificates.
 	ctx_->load_verify_file(certs.caCertPath());

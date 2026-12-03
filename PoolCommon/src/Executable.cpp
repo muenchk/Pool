@@ -83,6 +83,18 @@ namespace CommonLib
 		_path = "";
 		_alternatives.clear();
 	}
+	size_t Executable::Hash()
+	{
+		// _name
+		size_t hs = std::hash<std::string>{}(_name);
+		// _type
+		hs = hs ^ (std::hash<uint32_t>{}(_type) << 1);
+		// _alternatives
+		for (auto& alt : _alternatives)
+			hs = hs ^ (std::hash<std::string>{}(alt) << 1);
+
+		return hs;
+	}
 
 	Executable::Executable(std::string path)
 	{

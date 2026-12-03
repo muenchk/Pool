@@ -69,6 +69,7 @@ namespace CommonLib
 			unsigned char* _buffer = nullptr;
 			int64_t _size = 0;
 			int64_t _offset = 0;
+			int64_t _baseOffset = 0;
 
 			bool __copied = false;
 
@@ -97,6 +98,7 @@ namespace CommonLib
 				_buffer = data;
 				__copied = true;
 				_offset = offset;
+				_baseOffset = offset;
 				_size = length;
 				if (_offset < 0 || _offset >= _size)
 					throw std::out_of_range("Offset is less than 0 or larger than size");
@@ -150,6 +152,11 @@ namespace CommonLib
 			std::pair<unsigned char*, int64_t> GetBuffer()
 			{
 				return { _buffer, _size };
+			}
+
+			void ResetPos()
+			{
+				_offset = _baseOffset;
 			}
 
 			template <class T>

@@ -174,7 +174,7 @@ namespace CommonLib
 		/// Adds a new task to the execution queue
 		/// </summary>
 		/// <param name="a_task"></param>
-		template <class T, typename = std::enable_if<std::is_base_of<Functions::BaseFunction, T>::value>>
+		template <class T, typename = std::enable_if<std::is_base_of<IFunction, T>::value>>
 		void AddTask(std::shared_ptr<T> a_task, bool bypass = false)
 		{
 			if (a_task) {
@@ -306,12 +306,16 @@ namespace CommonLib
 			return _finishedTasks.end();
 		}
 #endif
-
 		/// <summary>
 		/// Starts the TaskController
 		/// </summary>
 		/// <param name="numthreads"></param>
-		void Start(std::shared_ptr<Settings> settings, int32_t numthreads = 0);
+		void Start(std::shared_ptr<Settings> settings);
+		/// <summary>
+		/// Starts the TaskController
+		/// </summary>
+		/// <param name="numthreads"></param>
+		void Start(std::shared_ptr<Settings> settings, int32_t numthreads);
 		/// <summary>
 		/// Starts the TaskController
 		/// </summary>

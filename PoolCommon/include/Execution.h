@@ -83,11 +83,11 @@ namespace CommonLib
 			};
 		};
 
-		Execution(std::shared_ptr<Functions::BaseFunction> a_callback, uint64_t id);
+		Execution(std::shared_ptr<IFunction> a_callback, uint64_t id);
 		Execution() {}
 		virtual ~Execution();
 
-		void Init(std::shared_ptr<Functions::BaseFunction> a_callback, uint64_t id);
+		void Init(std::shared_ptr<IFunction> a_callback, uint64_t id);
 
 		/// <summary>
 		/// Prepares the instance for execution
@@ -124,7 +124,7 @@ namespace CommonLib
 		/// <summary>
 		/// called after the test has been finished
 		/// </summary>
-		std::shared_ptr<Functions::BaseFunction> _callback;
+		std::shared_ptr<IFunction> _callback;
 		
 		/// <summary>
 		/// command line args for the test
@@ -280,7 +280,6 @@ namespace CommonLib
 		bool _avail = false;
 		std::atomic_flag _availFlag = ATOMIC_FLAG_INIT;
 
-		size_t __hash = 0;
 		friend size_t Hashing::hash(Execution* node);
 
 	public:
@@ -305,6 +304,8 @@ namespace CommonLib
 		}
 		void Delete() override;
 		void Clear() override;
+		virtual size_t Hash();
+
 		static void RegisterFactories();
 
 		virtual void FreeMemory() override;
