@@ -13,6 +13,8 @@
 #include "BufferOperations.h"
 #include "Logging.h"
 #include "Settings.h"
+#include "Utility.h"
+#include "LoadResolver.h"
 
 namespace CommonLib
 {
@@ -232,7 +234,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	{
 		_status[number] = ThreadStatus::Waiting;
 		while (true) {
-			std::shared_ptr<Functions::BaseFunction> del;
+			std::shared_ptr<IFunction> del;
 			{
 				std::unique_lock<std::mutex> guard(_lockLight);
 				// while freeze is [true], this will never return, if freeze is [false] it only returns when [tasks is non-empty], when [terinated and not waiting], or when [terminating and tasks is empty]
@@ -258,7 +260,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	{
 		_status[number] = ThreadStatus::Waiting;
 		while (true) {
-			std::shared_ptr<Functions::BaseFunction> del;
+			std::shared_ptr<IFunction> del;
 			{
 				std::unique_lock<std::mutex> guard(_lockMedium);
 				// while freeze is [true], this will never return, if freeze is [false] it only returns when [tasks is non-empty], when [terinated and not waiting], or when [terminating and tasks is empty]
@@ -286,7 +288,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	{
 		_status[number] = ThreadStatus::Waiting;
 		while (true) {
-			std::shared_ptr<Functions::BaseFunction> del;
+			std::shared_ptr<IFunction> del;
 			{
 				std::unique_lock<std::mutex> guard(_lock);
 				// while freeze is [true], this will never return, if freeze is [false] it only returns when [tasks is non-empty], when [terinated and not waiting], or when [terminating and tasks is empty]
@@ -314,7 +316,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	{
 		_status[number] = ThreadStatus::Waiting;
 		while (true) {
-			std::shared_ptr<Functions::BaseFunction> del;
+			std::shared_ptr<IFunction> del;
 			{
 				std::unique_lock<std::mutex> guard(_lock);
 				// while freeze is [true], this will never return, if freeze is [false] it only returns when [tasks is non-empty], when [terinated and not waiting], or when [terminating and tasks is empty]
@@ -490,7 +492,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				_controlEnableHeavy = buffer.Read<bool>();
 				size_t num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
-					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
+					std::shared_ptr<IFunction> func = _data->CreateFunction(buffer);
 					if (!_settings->ResetTasks() /*&& resolver->finalsave*/)
 						_tasks.push_back(func);
 					else
@@ -498,7 +500,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				}
 				num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
-					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
+					std::shared_ptr<IFunction> func = _data->CreateFunction(buffer);
 					if (!_settings->ResetTasks() /*&& resolver->finalsave*/)
 						_tasks_medium.push_back(func);
 					else
@@ -506,7 +508,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 				}
 				num = buffer.Read<size_t>();
 				for (int32_t i = 0; i < (int32_t)num; i++) {
-					std::shared_ptr<Functions::BaseFunction> func = Functions::BaseFunction::Create(buffer, resolver);
+					std::shared_ptr<IFunction> func = _data->CreateFunction(buffer);
 					if (!_settings->ResetTasks() /* && resolver->finalsave */)
 						_tasks_light.push_back(func);
 					else
@@ -530,8 +532,15 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 	}
 
-	void TaskController::InitializeEarly(LoadResolver* /*resolver*/)
+	size_t TaskController::Hash()
 	{
+		// return a random number, the assumption is that no matter when we ask the task controller is always in a different state
+		return Utility::RandomInt(0, INT32_MAX);
+	}
+
+	void TaskController::InitializeEarly(LoadResolver* resolver)
+	{
+		_data = resolver->GetData();
 	}
 
 	void TaskController::InitializeLate(LoadResolver* /*resolver*/)

@@ -104,6 +104,7 @@ namespace CommonLib
 		virtual bool CanDelete();
 		virtual void Clear();
 		virtual uint32_t GetType();
+		virtual size_t Hash();
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();
@@ -143,6 +144,7 @@ namespace CommonLib
 		virtual bool CanDelete();
 		virtual void Clear();
 		virtual uint32_t GetType();
+		virtual size_t Hash();
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();

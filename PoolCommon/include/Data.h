@@ -117,13 +117,13 @@ namespace CommonLib
 			if constexpr (requires { T::kFormType; }) {
 				// if theres a static type var we look that up
 				if (_formFactories.contains(T::kFormType)) {
-					return _formFactories.at(T::kFormType)->CreateForm(this);
+					return _formFactories.at(T::kFormType)->CreateForm(this)->As<T>();
 				}
 			} else {
 				// otherwise we need to get the type using a temporary object
 				uint64_t type = T().GetType();
 				if (_formFactories.contains(type)) {
-					return _formFactories.at(type)->CreateForm(this);
+					return _formFactories.at(type)->CreateForm(this)->As<T>();
 				}
 			}
 			// if no factory was registered return empty
@@ -140,7 +140,6 @@ namespace CommonLib
 		}
 
 		Ref<ISerializable> ReadFormAndRegister(Buffer::ArrayBuffer& buffer);
-		Buffer::ArrayBuffer& CreateRecord(Ref<ISerializable> form);
 
 		/// <summary>
 		/// returns the name of the savefile and migrates internal state to the next save number
@@ -256,7 +255,7 @@ namespace CommonLib
 			}
 		}
 
-		template <class T, typename = std::enable_if<std::is_base_of<IFunction, T>::value>>
+		template <class T>
 		std::shared_ptr<T> CreateFunction()
 		{
 			if constexpr (requires { T::GetTypeStatic(); }) {
@@ -274,6 +273,12 @@ namespace CommonLib
 			// if no factory was registered return empty
 			return nullptr;
 		}
+		template <class T, class U, typename = std::enable_if<std::is_base_of<IFunctionFactory, T>::value>>
+		std::shared_ptr<U> CreateFunction()
+		{
+			return dynamic_pointer_cast<U>(T::GetSingleton()->CreateFunction(this));
+		}
+
 		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
 
 		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);

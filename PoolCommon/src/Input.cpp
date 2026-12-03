@@ -61,6 +61,12 @@ namespace CommonLib
 	{
 		return FormType::InputSingle;
 	}
+	size_t InputSingle::Hash()
+	{
+		size_t hs = std::hash<std::string>{}(_input);
+		hs = hs ^ (std::hash<bool>{}(_returnedInput) << 1);
+		return hs;
+	}
 
 	size_t InputSingle::GetSequenceLength()
 	{
@@ -193,6 +199,13 @@ namespace CommonLib
 	uint32_t InputMulti::GetType()
 	{
 		return FormType::InputSingle;
+	}
+	size_t InputMulti::Hash()
+	{
+		size_t hs = std::hash<size_t>{}(_index);
+		for (auto& str : _list)
+			hs = hs ^ (std::hash<std::string>{}(str) << 1);
+		return hs;
 	}
 
 	size_t InputMulti::GetSequenceLength()

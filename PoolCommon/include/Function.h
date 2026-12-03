@@ -91,6 +91,6 @@ namespace CommonLib
 	class IFunctionFactory
 	{
 	public:
-		virtual std::shared_ptr<IFunction> CreateFunction(Data* data);
+		virtual std::shared_ptr<IFunction> CreateFunction(Data* data) = 0;
 	};
 }

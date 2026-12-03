@@ -9,6 +9,7 @@ namespace CommonLib
 	class Settings;
 	class TaskController;
 	class Data;
+	class IFunction;
 
 	class LoadResolver
 	{

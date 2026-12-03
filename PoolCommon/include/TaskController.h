@@ -68,6 +68,10 @@ namespace CommonLib
 		/// shared pointer to session
 		/// </summary>
 		std::shared_ptr<Settings> _settings;
+		/// <summary>
+		/// shared pointer to data
+		/// </summary>
+		std::shared_ptr<Data> _data;
 
 		/// <summary>
 		/// disables lua support
@@ -96,15 +100,15 @@ namespace CommonLib
 		/// <summary>
 		/// light queue, tasks will be handled before medium and regular tasks if available
 		/// </summary>
-		std::deque<std::shared_ptr<Functions::BaseFunction>> _tasks_light;
+		std::deque<std::shared_ptr<IFunction>> _tasks_light;
 		/// <summary>
 		/// medium queue, tasks will be handled before regular tasks if available
 		/// </summary>
-		std::deque<std::shared_ptr<Functions::BaseFunction>> _tasks_medium;
+		std::deque<std::shared_ptr<IFunction>> _tasks_medium;
 		/// <summary>
 		/// regular queue, tasks will be handled first come first serve
 		/// </summary>
-		std::deque<std::shared_ptr<Functions::BaseFunction>> _tasks;
+		std::deque<std::shared_ptr<IFunction>> _tasks;
 		/// <summary>
 		/// locks access to _tasks
 		/// </summary>
@@ -179,9 +183,9 @@ namespace CommonLib
 		{
 			if (a_task) {
 				if (_controlEnableFine) {
-					Functions::FunctionType type = a_task->GetFunctionType();
+					FunctionType type = a_task->GetFunctionType();
 					switch (type) {
-					case Functions::FunctionType::Light:
+					case FunctionType::Light:
 						if (_controlEnableLight) {
 							std::unique_lock<std::mutex> guard(_lockLight);
 							if (!bypass) [[likely]]
@@ -191,7 +195,7 @@ namespace CommonLib
 							_condition_light.notify_one();
 							break;
 						}
-					case Functions::FunctionType::Medium:
+					case FunctionType::Medium:
 						if (_controlEnableMedium) {
 							std::unique_lock<std::mutex> guard(_lockMedium);
 							if (!bypass) [[likely]]
@@ -201,7 +205,7 @@ namespace CommonLib
 							_condition_medium.notify_one();
 							break;
 						}
-					case Functions::FunctionType::Heavy:
+					case FunctionType::Heavy:
 						{
 							std::unique_lock<std::mutex> guard(_lock);
 							if (!bypass) [[likely]]
@@ -213,9 +217,9 @@ namespace CommonLib
 						break;
 					};
 				} else {
-					Functions::FunctionType type = a_task->GetFunctionType();
+					FunctionType type = a_task->GetFunctionType();
 					switch (type) {
-					case Functions::FunctionType::Light:
+					case FunctionType::Light:
 						if (_controlEnableLight) {
 							std::unique_lock<std::mutex> guard(_lock);
 							if (!bypass) [[likely]]
@@ -225,7 +229,7 @@ namespace CommonLib
 							_condition.notify_one();
 							break;
 						}
-					case Functions::FunctionType::Medium:
+					case FunctionType::Medium:
 						if (_controlEnableMedium) {
 							std::unique_lock<std::mutex> guard(_lock);
 							if (!bypass) [[likely]]
@@ -235,7 +239,7 @@ namespace CommonLib
 							_condition.notify_one();
 							break;
 						}
-					case Functions::FunctionType::Heavy:
+					case FunctionType::Heavy:
 						{
 							std::unique_lock<std::mutex> guard(_lock);
 							if (!bypass) [[likely]]
@@ -405,6 +409,8 @@ namespace CommonLib
 		size_t GetDataSize() override;
 		bool WriteData(Buffer::ArrayBuffer& buffer) override;
 		bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+		virtual size_t Hash();
+
 		/// <summary>
 		/// Early initialiazation pass [is executed once all forms have been loaded
 		/// </summary>

@@ -13,6 +13,7 @@
 #include "Settings.h"
 #include "LoadResolver.h"
 #include "TaskController.h"
+#include "Utility.h"
 #include <functional>
 //#include <io.h>
 
@@ -132,8 +133,8 @@ namespace CommonLib
 	{
 		if (!_registeredFactories) {
 			_registeredFactories = !_registeredFactories;
-			Functions::RegisterFactory(Functions::ExecInitExecutionsCallback::GetTypeStatic(), Functions::ExecInitExecutionsCallback::Create);
-			Functions::RegisterFactory(Functions::WriteExecutionInputCallback::GetTypeStatic(), Functions::WriteExecutionInputCallback::Create);
+			Data::RegisterFunctionFactory(ExecInitExecutionsCallback::GetTypeStatic(), ExecInitExecutionsCallbackFunctionFactory::GetSingleton());
+			Data::RegisterFunctionFactory(WriteExecutionInputCallback::GetTypeStatic(), WriteExecutionInputCallbackFunctionFactory::GetSingleton());
 		}
 	}
 
@@ -288,7 +289,7 @@ namespace CommonLib
 		return (std::chrono::steady_clock::now() - _lastExec) > dur;
 	}
 
-	bool ExecutionHandler::AddTest(Ref<IInput> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass, bool replay)
+	bool ExecutionHandler::AddTest(Ref<IInput> input, std::shared_ptr<IFunction> callback, bool bypass, bool replay)
 	{
 		StartProfiling;
 
@@ -428,7 +429,8 @@ namespace CommonLib
 
 	#if defined(unix) || defined(__unix__) || defined(__unix)
 			//if (test->_scriptArgs.size() >= PIPE_SIZE_LINUX) {
-				auto callback = dynamic_pointer_cast<Functions::WriteTestInputCallback>(Functions::WriteTestInputCallback::Create());
+			auto callback = _data->CreateFunction<WriteExecutionInputCallbackFunctionFactory, WriteExecutionInputCallback>();
+					(Functions::WriteTestInputCallback::Create());
 				callback->_test = test;
 				callback->length = test->_scriptArgs.size();
 				callback->data = new char[test->_scriptArgs.size()];
@@ -533,8 +535,10 @@ namespace CommonLib
 					newtests++;
 				}
 			}
-			if (newtests > 0)
-				_threadpool->AddTask(Functions::ExecInitExecutionsCallback::CreateFull(this));
+			if (newtests > 0) {
+				_threadpool->AddTask(_data->CreateFunction<ExecInitExecutionsCallbackFunctionFactory, IFunction>());
+			}
+				
 			while (_startingExecutions.size() > 0)
 			{
 				test = _startingExecutions.front();
@@ -1043,6 +1047,14 @@ namespace CommonLib
 		}
 	}
 
+	size_t ExecutionHandler::Hash()
+	{
+		// similar to the task controller, the assumption is that the executionhandler can never really be in the same state 
+		// well except if the session was loaded, NOT startd, and directly saved. which is probably an edge case that is not
+		// worth wasting performance for hashing on
+		return Utility::RandomInt(0, INT32_MAX);
+	}
+
 	void ExecutionHandler::InitializeEarly(LoadResolver* resolver)
 	{
 		_data = resolver->GetData();
@@ -1106,143 +1118,156 @@ namespace CommonLib
 	}
 
 	
-	namespace Functions
+	void ExecInitExecutionsCallback::Run()
 	{
-		void ExecInitExecutionsCallback::Run()
-		{
-			_exechandler->InitExecutions();
-		}
+		_exechandler->InitExecutions();
+	}
 
-		std::shared_ptr<BaseFunction> ExecInitExecutionsCallback::DeepCopy()
-		{
-			auto ptr = std::make_shared<ExecInitExecutionsCallback>();
-			ptr->_exechandler = _exechandler;
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
+	std::shared_ptr<IFunction> ExecInitExecutionsCallback::DeepCopy()
+	{
+		auto ptr = std::make_shared<ExecInitExecutionsCallback>();
+		ptr->_exechandler = _exechandler;
+		return dynamic_pointer_cast<IFunction>(ptr);
+	}
 
-		bool ExecInitExecutionsCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
-		{
-			uint32_t vers = buffer.Read<uint32_t>();
-			switch (vers) {
-			case 0x1:
-				{
-					FormID formid = buffer.Read<FormID>();
-					// get id of saved controller and resolve link
-					if (resolver->ResetTasks() == false) {
-						resolver->AddTask([this, resolver, formid]() {
-							this->_exechandler = resolver->ResolveFormID<ExecutionHandler>(formid);
-						});
-					}
+	bool ExecInitExecutionsCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
+	{
+		uint32_t vers = buffer.Read<uint32_t>();
+		switch (vers) {
+		case 0x1:
+			{
+				FormID formid = buffer.Read<FormID>();
+				// get id of saved controller and resolve link
+				if (resolver->ResetTasks() == false) {
+					resolver->AddTask([this, resolver, formid]() {
+						this->_exechandler = resolver->ResolveFormID<ExecutionHandler>(formid);
+					});
 				}
-				return true;
-			default:
-				return false;
 			}
 			return true;
+		default:
+			return false;
 		}
+		return true;
+	}
 
-		bool ExecInitExecutionsCallback::WriteData(Buffer::ArrayBuffer& buffer)
-		{
-			SAVE_WRITE_EXPR(BaseFunction::WriteData(buffer));
-			SAVE_WRITE(buffer, uint32_t, version);
-			SAVE_WRITE(buffer, FormID, _exechandler->GetFormID());
-			return true;
-		}
+	bool ExecInitExecutionsCallback::WriteData(Buffer::ArrayBuffer& buffer)
+	{
+		SAVE_WRITE_EXPR(IFunction::WriteData(buffer));
+		SAVE_WRITE(buffer, uint32_t, version);
+		SAVE_WRITE(buffer, FormID, _exechandler->GetFormID());
+		return true;
+	}
 
-		unsigned char* ExecInitExecutionsCallback::GetData(size_t& size)
-		{
-			unsigned char* buffer = new unsigned char[GetLength()];
+	unsigned char* ExecInitExecutionsCallback::GetData(size_t& size)
+	{
+		unsigned char* buffer = new unsigned char[GetLength()];
+		size_t offset = 0;
+		Buffer::Write(GetType(), buffer, offset);
+		size = GetLength();
+		return buffer;
+	}
+
+	size_t ExecInitExecutionsCallback::GetLength()
+	{
+		return IFunction::GetLength()  // base length
+			    + 4                        // version
+			    + 8                        // exec handler formid
+			;
+	}
+
+	void ExecInitExecutionsCallback::Dispose()
+	{
+		_exechandler.reset();
+	}
+
+	ExecInitExecutionsCallbackFunctionFactory* ExecInitExecutionsCallbackFunctionFactory::GetSingleton()
+	{
+		static ExecInitExecutionsCallbackFunctionFactory factory;
+		return std::addressof(factory);
+	}
+	std::shared_ptr<IFunction> ExecInitExecutionsCallbackFunctionFactory::CreateFunction(Data* data)
+	{
+		auto function = std::make_shared<ExecInitExecutionsCallback>();
+		function->_exechandler = data->GetExecutionHandler();
+		return dynamic_pointer_cast<IFunction>(function);
+	}
+
+	void WriteExecutionInputCallback::Run()
+	{
+		if (_exec && data != nullptr) {
 			size_t offset = 0;
-			Buffer::Write(GetType(), buffer, offset);
-			size = GetLength();
-			return buffer;
-		}
-
-		size_t ExecInitExecutionsCallback::GetLength()
-		{
-			return BaseFunction::GetLength()  // base length
-			       + 4                        // version
-			       + 8                        // exec handler formid
-				;
-		}
-
-		void ExecInitExecutionsCallback::Dispose()
-		{
-			_exechandler.reset();
-		}
-
-		std::shared_ptr<BaseFunction> ExecInitExecutionsCallback::CreateFull(Ref<ExecutionHandler> exechandler)
-		{
-			auto ptr = std::make_shared<ExecInitExecutionsCallback>();
-			ptr->_exechandler = exechandler;
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
-
-		void WriteExecutionInputCallback::Run()
-		{
-			if (_exec && data != nullptr) {
-				size_t offset = 0;
-				size_t written = 1;
-				while (written != 0 && length > 0) {
-					written = _exec->Send(data, offset, length);
-					// update write information
-					offset += written;
-					length -= written;
-					if (written == -1) {
-						break;
-					} else if (length <= 0) {
-						break;
-					}
+			size_t written = 1;
+			while (written != 0 && length > 0) {
+				written = _exec->Send(data, offset, length);
+				// update write information
+				offset += written;
+				length -= written;
+				if (written == -1) {
+					break;
+				} else if (length <= 0) {
+					break;
 				}
-				if (data != nullptr) {
-					delete[] data;
-					data = nullptr;
-				}
-			} else if (data != nullptr) {
+			}
+			if (data != nullptr) {
 				delete[] data;
 				data = nullptr;
 			}
-		}
-
-		std::shared_ptr<BaseFunction> WriteExecutionInputCallback::DeepCopy()
-		{
-			// not copyable
-			auto ptr = std::make_shared<WriteExecutionInputCallback>();
-			return dynamic_pointer_cast<BaseFunction>(ptr);
-		}
-
-		bool WriteExecutionInputCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver*)
-		{
-			_exec = {};
-			return true;
-		}
-
-		bool WriteExecutionInputCallback::WriteData(Buffer::ArrayBuffer& buffer)
-		{
-			SAVE_WRITE_EXPR(BaseFunction::WriteData(buffer));
-			return true;
-		}
-
-		unsigned char* WriteExecutionInputCallback::GetData(size_t& size)
-		{
-			unsigned char* buffer = new unsigned char[GetLength()];
-			size_t offset = 0;
-			Buffer::Write(GetType(), buffer, offset);
-			size = GetLength();
-			return buffer;
-		}
-
-		size_t WriteExecutionInputCallback::GetLength()
-		{
-			return BaseFunction::GetLength();
-		}
-
-		void WriteExecutionInputCallback::Dispose()
-		{
-			_exec.reset();
-			if (data != nullptr)
-				delete[] data;
+		} else if (data != nullptr) {
+			delete[] data;
 			data = nullptr;
 		}
+	}
+
+	std::shared_ptr<IFunction> WriteExecutionInputCallback::DeepCopy()
+	{
+		// not copyable
+		auto ptr = std::make_shared<WriteExecutionInputCallback>();
+		return dynamic_pointer_cast<IFunction>(ptr);
+	}
+
+	bool WriteExecutionInputCallback::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver*)
+	{
+		_exec = {};
+		return true;
+	}
+
+	bool WriteExecutionInputCallback::WriteData(Buffer::ArrayBuffer& buffer)
+	{
+		SAVE_WRITE_EXPR(IFunction::WriteData(buffer));
+		return true;
+	}
+
+	unsigned char* WriteExecutionInputCallback::GetData(size_t& size)
+	{
+		unsigned char* buffer = new unsigned char[GetLength()];
+		size_t offset = 0;
+		Buffer::Write(GetType(), buffer, offset);
+		size = GetLength();
+		return buffer;
+	}
+
+	size_t WriteExecutionInputCallback::GetLength()
+	{
+		return IFunction::GetLength();
+	}
+
+	void WriteExecutionInputCallback::Dispose()
+	{
+		_exec.reset();
+		if (data != nullptr)
+			delete[] data;
+		data = nullptr;
+	}
+
+	WriteExecutionInputCallbackFunctionFactory* WriteExecutionInputCallbackFunctionFactory::GetSingleton()
+	{
+		static WriteExecutionInputCallbackFunctionFactory factory;
+		return std::addressof(factory);
+	}
+
+	std::shared_ptr<IFunction> WriteExecutionInputCallbackFunctionFactory::CreateFunction(Data* data)
+	{
+		return dynamic_pointer_cast<IFunction>(std::make_shared<WriteExecutionInputCallback>());
 	}
 }

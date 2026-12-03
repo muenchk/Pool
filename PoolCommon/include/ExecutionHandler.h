@@ -34,68 +34,74 @@ namespace CommonLib
 	class Data;
 	class ExecutionHandler;
 
-	
-	namespace Functions
+	class ExecInitExecutionsCallback : public IFunction
 	{
-		class ExecInitExecutionsCallback : public BaseFunction
+	private:
+		static const uint32_t version = 0x1;
+
+	public:
+		Ref<ExecutionHandler> _exechandler;
+
+		void Run() override;
+		static uint64_t GetTypeStatic() { return 'EHTC'; }
+		uint64_t GetType() override { return 'EHTC'; }
+
+		FunctionType GetFunctionType() override { return FunctionType::Light; }
+
+		virtual std::shared_ptr<IFunction> DeepCopy() override;
+
+		virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
+		unsigned char* GetData(size_t& size) override;
+
+		void Dispose() override;
+		size_t GetLength() override;
+
+		virtual const char* GetName() override
 		{
-		private:
-			static const uint32_t version = 0x1;
-		public:
-			Ref<ExecutionHandler> _exechandler;
+			return "ExecInitTestsCallback";
+		}
+	};
+	class ExecInitExecutionsCallbackFunctionFactory : public IFunctionFactory
+	{
+	public:
+		static ExecInitExecutionsCallbackFunctionFactory* GetSingleton();
+		virtual std::shared_ptr<IFunction> CreateFunction(Data* data);
+	};
 
-			void Run() override;
-			static uint64_t GetTypeStatic() { return 'EHTC'; }
-			uint64_t GetType() override { return 'EHTC'; }
+	class WriteExecutionInputCallback : public IFunction
+	{
+	public:
+		Ref<Execution> _exec;
+		char* data = nullptr;
+		size_t length = 0;
 
-			FunctionType GetFunctionType() override { return FunctionType::Light; }
+		void Run() override;
+		static uint64_t GetTypeStatic() { return 'WTIC'; }
+		uint64_t GetType() override { return 'WTIC'; }
 
-			virtual std::shared_ptr<BaseFunction> DeepCopy() override;
+		FunctionType GetFunctionType() override { return FunctionType::Light; }
 
-			virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
-			virtual bool WriteData(Buffer::ArrayBuffer& buffer);
-			unsigned char* GetData(size_t& size) override;
+		virtual std::shared_ptr<IFunction> DeepCopy() override;
 
-			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<ExecInitExecutionsCallback>()); }
-			static std::shared_ptr<BaseFunction> CreateFull(Ref<ExecutionHandler> exechandler);
-			void Dispose() override;
-			size_t GetLength() override;
+		virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+		virtual bool WriteData(Buffer::ArrayBuffer& buffer);
+		unsigned char* GetData(size_t& size) override;
 
-			virtual const char* GetName() override
-			{
-				return "ExecInitTestsCallback";
-			}
-		};
+		void Dispose() override;
+		size_t GetLength() override;
 
-		class WriteExecutionInputCallback : public BaseFunction
+		virtual const char* GetName() override
 		{
-		public:
-			Ref<Execution> _exec;
-			char* data = nullptr;
-			size_t length = 0;
-
-			void Run() override;
-			static uint64_t GetTypeStatic() { return 'WTIC'; }
-			uint64_t GetType() override { return 'WTIC'; }
-
-			FunctionType GetFunctionType() override { return FunctionType::Light; }
-
-			virtual std::shared_ptr<BaseFunction> DeepCopy() override;
-
-			virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
-			virtual bool WriteData(Buffer::ArrayBuffer& buffer);
-			unsigned char* GetData(size_t& size) override;
-
-			static std::shared_ptr<BaseFunction> Create() { return dynamic_pointer_cast<BaseFunction>(std::make_shared<WriteExecutionInputCallback>()); }
-			void Dispose() override;
-			size_t GetLength() override;
-
-			virtual const char* GetName() override
-			{
-				return "WriteTestInputCallback";
-			}
-		};
-	}
+			return "WriteTestInputCallback";
+		}
+	};
+	class WriteExecutionInputCallbackFunctionFactory : public IFunctionFactory
+	{
+	public:
+		static WriteExecutionInputCallbackFunctionFactory* GetSingleton();
+		virtual std::shared_ptr<IFunction> CreateFunction(Data* data);
+	};
 
 	struct stop_token
 	{
@@ -398,7 +404,7 @@ namespace CommonLib
 		/// <param name="input">The input to run the Execution on</param>
 		/// <param name="callback">called after the Execution has been finished</param>
 		/// <param name="bypass">Bypass queue and start as soon as possible</param>
-		bool AddTest(Ref<IInput> input, std::shared_ptr<Functions::BaseFunction> callback, bool bypass = false, bool replay = false);
+		bool AddTest(Ref<IInput> input, std::shared_ptr<IFunction> callback, bool bypass = false, bool replay = false);
 
 		void InitExecutions();
 
@@ -451,6 +457,7 @@ namespace CommonLib
 		size_t GetDataSize() override;
 		bool WriteData(Buffer::ArrayBuffer& buffer) override;
 		bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
+		virtual size_t Hash();
 		/// <summary>
 		/// Early initialiazation pass [is executed once all forms have been loaded
 		/// </summary>

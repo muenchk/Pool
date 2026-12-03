@@ -22,17 +22,6 @@ namespace CommonLib
 		return nullptr;
 	}
 
-	Buffer::ArrayBuffer& Data::CreateRecord(Ref<ISerializable> form)
-	{
-		size_t sz = 8  // size
-		            + form->GetDataSize();
-		Buffer::ArrayBuffer buffer(sz);
-		buffer.Write<size_t>(sz);
-		form->WriteData(buffer);
-
-		return buffer;
-	}
-
 	std::string Data::GetSaveName()
 	{
 		std::string name = GetSaveNameOnly();
@@ -362,7 +351,7 @@ namespace CommonLib
 				return nullptr;
 			}
 			try {
-				form->ReadData(buffer, lresolve);
+				form->ReadData(buffer, _lresolve);
 			}
 			catch (std::exception& e) {
 				logwarn("An error occurred while reading a form of type: {}, error: {}", type, e.what());
@@ -393,7 +382,7 @@ namespace CommonLib
 			logwarn("Function factory missing for type: {}", type);
 			return nullptr;
 		}
-		ptr->ReadData(buffer, lresolve);
+		ptr->ReadData(buffer, _lresolve);
 		return ptr;
 	}
 
@@ -422,7 +411,7 @@ namespace CommonLib
 
 		if (files.empty()) {
 			logwarn("No save files were found with the unique name {}", _settings->GetDataSettings()._saveFileName.string());
-			return;
+			return false;
 		}
 
 		// scan existing save files
@@ -556,8 +545,10 @@ namespace CommonLib
 						buffer = Buffer::ArrayBuffer(1 + 8 + callback->GetLength());
 						SAVE_WRITE(buffer, bool, true); // 1
 						SAVE_WRITE(buffer, size_t, callback->GetLength());
-						auto buf = callback->GetData();
-						memcpy_s(buffer.GetBuffer().first + buffer.SizeWritten(), buffer.Free(), buf, callback->GetLength());
+						size_t sz = 0;
+						auto buf = callback->GetData(sz);
+						memcpy_s(buffer.GetBuffer().first + buffer.SizeWritten(), buffer.Free(), buf, sz);
+						fsave.write((char*)buffer.GetBuffer().first, buffer.Size());
 					} else {
 						// no callback to write
 						buffer = Buffer::ArrayBuffer(1);
@@ -579,17 +570,21 @@ namespace CommonLib
 					uint32_t streamVersion = 0;
 					switch (_settings->GetDataSettings()._compressionAlgorithm) {
 					case CompressionAlgorithm::LZMA:
-						auto buf = new LZMAStreambuf(&fsave, _settings->GetDataSettings()._compressionLevel, false, _settings->GetTaskControllerSettings().numAllThreads > 0 ? _settings->GetTaskControllerSettings().numAllThreads : _settings->GetTaskControllerSettings().numLightThreads + _settings->GetTaskControllerSettings().numMediumThreads + _settings->GetTaskControllerSettings().numHeavyThreads);
-						streamVersion = buf->GetVersion();
-						sbuf = buf;
-						loginfo("set up compressed filestream");
+						{
+							auto buf = new LZMAStreambuf(&fsave, _settings->GetDataSettings()._compressionLevel, false, _settings->GetTaskControllerSettings().numAllThreads > 0 ? _settings->GetTaskControllerSettings().numAllThreads : _settings->GetTaskControllerSettings().numLightThreads + _settings->GetTaskControllerSettings().numMediumThreads + _settings->GetTaskControllerSettings().numHeavyThreads);
+							streamVersion = buf->GetVersion();
+							sbuf = buf;
+							loginfo("set up compressed filestream");
+						}
 						break;
 						
 					case CompressionAlgorithm::None:
 					default:
-						sbuf = new Streambuf(&fsave);
-						streamVersion = 0;
-						loginfo("set up uncompressed filestream");
+						{
+							sbuf = new Streambuf(&fsave);
+							streamVersion = 0;
+							loginfo("set up uncompressed filestream");
+						}
 						break;
 					}
 					// write stream version to plain save file
@@ -597,6 +592,7 @@ namespace CommonLib
 						unsigned char* tbuf = new unsigned char[4];
 						size_t offset = 0;
 						Buffer::Write(streamVersion, tbuf, offset);
+						fsave.write((char*)tbuf, 4);
 						delete tbuf;
 					}
 
@@ -618,8 +614,12 @@ namespace CommonLib
 
 						uint64_t type = form->GetType();
 
-						size_t size = form->GetDataSize();
-						buffer = CreateRecord(form);
+						size_t sz = 8  // size
+						            + form->GetDataSize();
+						buffer = Buffer::ArrayBuffer(sz);
+						buffer.Write<size_t>(sz);
+						form->WriteData(buffer);
+						save.write((char*)buffer.GetBuffer().first, buffer.Size());
 
 						_loadSave.bytes += buffer.SizeWritten();
 					}
