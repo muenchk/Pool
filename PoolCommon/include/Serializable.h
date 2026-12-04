@@ -263,17 +263,23 @@ namespace CommonLib
 	#pragma endregion
 
 	public:
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		T* As()
 		{
-			if constexpr (requires { T::kFormType; }) {
+			if constexpr (std::is_same_v<T, ISerializable>) {
+				return this;
+			} else if constexpr (requires { T::kFormType; }) {
 				if (GetType() != T::kFormType)
 					return nullptr;
+				else 
+					return static_cast<T*>(this);
 			} else
 				return dynamic_cast<T*>(this);
 		}
 
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		static std::string PrintForm(T* form)
 		{
 			auto GetHex = [](uint64_t val) {
@@ -287,7 +293,8 @@ namespace CommonLib
 				return std::string("[") + typeid(T).name() + "<" + form->GetName() + "><" + GetHex(form->GetFormID()) + ">]";
 		}
 
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		static std::string PrintForm(Ref<T> form)
 		{
 			auto GetHex = [](uint64_t val) {

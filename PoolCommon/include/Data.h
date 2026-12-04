@@ -4,13 +4,15 @@
 #include "Settings.h"
 #include "Function.h"
 
+#include <memory>
+
 namespace CommonLib
 {
 	class LoadResolver;
 	class TaskController;
 	class ExecutionHandler;
 
-	class Data
+	class Data : public std::enable_shared_from_this<Data>
 	{
 		// static
 
@@ -165,6 +167,16 @@ namespace CommonLib
 
 		void Init();
 
+		/// <summary>
+		/// Clear out all forms and memory used
+		/// </summary>
+		void Dispoe();
+		/// <summary>
+		/// Returns a shared pointer to this instance
+		/// </summary>
+		/// <returns></returns>
+		std::shared_ptr<Data> GetShared();
+
 		static Data* GetSingleton();
 
 		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
@@ -253,6 +265,21 @@ namespace CommonLib
 			} else {
 				return false;
 			}
+		}
+
+		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
+
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		Ref<T> ResolveFormID(FormID formid)
+		{
+			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
+			if (auto itr = _hashmap.find(formid); itr != _hashmap.end()) {
+				if (itr->second)
+				{
+					return itr->second->As<T>();
+				}
+			}
+			return nullptr;
 		}
 
 		template <class T>

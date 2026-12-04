@@ -1070,8 +1070,7 @@ namespace CommonLib
 			for (int32_t i = 0; i < (int32_t)_loadData->ids.size(); i++) {
 				if (!_settings->ResetTasks()) {
 					if (_loadData->ids[i] != 0) {
-						auto form = resolver->ResolveFormID(_loadData->ids[i]);
-						Ref<Execution> exec = form != nullptr ? form->As<Execution>() : nullptr;
+						auto exec = resolver->ResolveFormID<Execution>(_loadData->ids[i]);
 						if (!exec)
 							continue;
 						if (exec-> HasFlag(ISerializable::SerializableFlags::DoNotFree) == false)
@@ -1098,6 +1097,7 @@ namespace CommonLib
 	{
 		StopHandler();
 		Clear();
+		_data.reset();
 	}
 
 	void ExecutionHandler::ClearChanged()

@@ -27,12 +27,53 @@ namespace CommonLib
 			virtual void Dispose() = 0;
 		};
 
+		/// <summary>
+		/// returns the currently active task
+		/// </summary>
+		/// <returns></returns>
 		std::string GetCurrent();
+		/// <summary>
+		/// sets the currently active task
+		/// </summary>
+		/// <param name="str"></param>
 		void SetCurrent(std::string str);
+		/// <summary>
+		/// returns the settings the current session was started with
+		/// </summary>
+		/// <returns></returns>
 		std::shared_ptr<Settings> GetSettings();
-		TaskController* GetTaskController();
-		ISerializable* ResolveFormID(FormID formid);
+		/// <summary>
+		/// Returns the task controller of the current session
+		/// </summary>
+		/// <returns></returns>
+		Ref<TaskController> GetTaskController();
+		/// <summary>
+		/// looks up a form id and returns an ISerializable
+		/// </summary>
+		/// <param name="formid"></param>
+		/// <returns></returns>
+		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
+		/// <summary>
+		/// Resolvesa given form id to the specified class. If the form does not exist or is not of the specified type, the function returns nullptr
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <typeparam name=""></typeparam>
+		/// <param name="formid"></param>
+		/// <returns></returns>
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		Ref<T> ResolveFormID(FormID formid)
+		{
+			auto form = ResolveFormIDRaw(formid);
+			if (form)
+				return form->As<T>();
+			else
+				return nullptr;
+		}
 
+		/// <summary>
+		/// returns wether tasks should be reset during load
+		/// </summary>
+		/// <returns></returns>
 		bool ResetTasks();
 
 		/// <summary>
@@ -57,18 +98,10 @@ namespace CommonLib
 		/// <param name="a_task">task to add to late queue</param>
 		void AddLateTask(TaskDelegate* a_task);
 
-		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
-
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
-		Ref<T> ResolveFormID(FormID formid)
-		{
-			Ref<ISerializable> form = ResolveFormIDRaw(formid);
-			if (form)
-				return form->As<T>();
-			else
-				return nullptr;
-		}
-
+		/// <summary>
+		/// Returns a shared pointer to data
+		/// </summary>
+		/// <returns></returns>
 		std::shared_ptr<Data> GetData();
 
 		bool IsFinalSave();
@@ -116,5 +149,18 @@ namespace CommonLib
 		/// mutex for access to task queues
 		/// </summary>
 		std::mutex _lock;
+
+		
+		class Task : public TaskDelegate
+		{
+		public:
+			Task(TaskFn&& a_fn);
+
+			void Run() override;
+			void Dispose() override;
+
+		private:
+			TaskFn _fn;
+		};
 	};
 }

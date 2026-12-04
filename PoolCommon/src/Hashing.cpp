@@ -2,16 +2,16 @@
 
 namespace Hashing
 {
-	size_t hash(std::multiset<EnumType> const& st)
+	size_t hash(std::multiset<uint64_t> const& st)
 	{
 		auto itr = st.begin();
 		std::size_t hs = 0;
 		if (itr != st.end()) {
-			hs = std::hash<EnumType>{}(*itr);
+			hs = std::hash<uint64_t>{}(*itr);
 			itr++;
 		}
 		while (itr != st.end()) {
-			hs = hs ^ (std::hash<EnumType>{}(*itr) << 1);
+			hs = hs ^ (std::hash<uint64_t>{}(*itr) << 1);
 			itr++;
 		}
 		return hs;

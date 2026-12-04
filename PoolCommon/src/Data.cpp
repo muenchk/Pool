@@ -321,6 +321,35 @@ namespace CommonLib
 	{
 	}
 
+	void Data::Dispoe()
+	{
+		std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+
+		// delete all forms
+
+		// freeze handlers
+		if (_taskController) {
+			_taskController->RequestFreeze();
+		}
+		if (_executionHandler) {
+			_executionHandler->Freeze(false);
+		}
+		if (_taskController) {
+			_taskController->Freeze();
+		}
+
+		// clear forms
+		for (auto& [id, form] : _hashmap) {
+			form->Delete();
+		}
+		_hashmap.clear();
+	}
+
+	std::shared_ptr<Data> Data::GetShared()
+	{
+		return shared_from_this();
+	}
+
 	Data* Data::GetSingleton()
 	{
 		static Data data;
@@ -364,6 +393,15 @@ namespace CommonLib
 			logwarn("An error occurred while reading a form: {}", e.what());
 			return nullptr;
 		}
+	}
+
+	Ref<ISerializable> Data::ResolveFormIDRaw(FormID formid)
+	{
+		std::shared_lock<std::shared_mutex> guard(_hashmapLock);
+		if (auto itr = _hashmap.find(formid); itr != _hashmap.end()) {
+			return itr->second;
+		}
+		return nullptr;
 	}
 
 	std::shared_ptr<IFunction> Data::CreateFunction(uint64_t functionType)

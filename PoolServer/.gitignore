@@ -2,7 +2,7 @@
 .vscode
 .vs
 startenv*
-cmakepreset*
+cmakepreset*.bat
 
 
 # Prerequisites

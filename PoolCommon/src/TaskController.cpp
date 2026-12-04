@@ -550,6 +550,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	void TaskController::Delete()
 	{
 		Clear();
+		_data.reset();
 	}
 
 	void TaskController::Clear()
