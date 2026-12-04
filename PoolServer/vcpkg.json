@@ -32,7 +32,8 @@
     "zydis",
     "liblzma",
     "stb",
-    "openssl"
+    "openssl",
+     "nlohmann-json"
   ],
   "features": {
     "ui": {

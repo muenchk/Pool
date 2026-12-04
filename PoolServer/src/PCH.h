@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <exception>
+#include <deque>
 
 #pragma warning(push)
 
@@ -30,6 +31,8 @@
 #include <boost/unordered_map.hpp>
 
 #include <fmt/format.h>
+
+#include <nlohmann/json.hpp>
 
 using namespace std::literals;
 using namespace std::string_literals;
