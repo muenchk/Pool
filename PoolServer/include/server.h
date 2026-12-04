@@ -34,8 +34,8 @@ class Server
 {
 public:
 	// Called for every application message from an authenticated client.
-	using MessageHandler = std::function<void(Client&, const std::string&)>;
-	using ClientHandler = std::function<void(Client&)>;
+	using MessageHandler = std::function<void(std::shared_ptr<Client>, const std::string&)>;
+	using ClientHandler = std::function<void(std::shared_ptr<Client>)>;
 
 	// Builds the TLS context from the files managed by `certs` and binds the port.
 	// Throws on missing/invalid certificates or if the port is unavailable.

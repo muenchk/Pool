@@ -20,17 +20,17 @@ namespace PoolServer
 
 			// 3. Run the server. This handler is called for EVERY message from an authenticated
 			//    client, with an object identifying the client and the message itself.
-			_server = new Server(certs, port, [](Client& client, const std::string& message) {
-				loginfo("[server] <{}> {}", client.name(), message);
+			_server = new Server(certs, port, [](std::shared_ptr<Client> client, const std::string& message) {
+				loginfo("[server] <{}> {}", client->name(), message);
 				// client.id() / client.name() come from the verified certificate - never from `message`.
-				client.send("ACK: " + message);  // reply to exactly this client
+				client->send("ACK: " + message);  // reply to exactly this client
 			});
 
-			_server->onConnect([](Client& c) {
-				loginfo("{}", "[server] '" + c.name() + "' connected from " + c.address() + " (id " +
-								  c.id().substr(0, 16) + "...)");
+			_server->onConnect([](std::shared_ptr<Client> c) {
+				loginfo("{}", "[server] '" + c->name() + "' connected from " + c->address() + " (id " +
+								  c->id().substr(0, 16) + "...)");
 			});
-			_server->onDisconnect([](Client& c) { loginfo("[server] '{}' disconnected", c.name()); });
+			_server->onDisconnect([](std::shared_ptr<Client> c) { loginfo("[server] '{}' disconnected", c->name()); });
 
 			asio::signal_set signals(_server->io(), SIGINT, SIGTERM);
 			signals.async_wait([server = _server](const error_code&, int) { server->stop(); });

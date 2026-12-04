@@ -145,18 +145,18 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 	ch->start(
 		[this, weak](std::string msg) {
 			if (auto c = weak.lock())
-				onMessage_(*c, msg);  // <-- your handler: (Client&, message)
+				onMessage_(c, msg);  // <-- your handler: (Client&, message)
 		},
 		[this, weak] {
 			if (auto c = weak.lock()) {
 				clients_.erase(c);
 				if (onDisconnect_)
-					onDisconnect_(*c);
+					onDisconnect_(c);
 			}
 		});
 
 	if (onConnect_)
-		onConnect_(*client);
+		onConnect_(client);
 }
 
 // Protocol: "ENROLL\n<token>\n<csr pem>"  ->  "OK\n<cert pem>"  or  "ERR\n..."
