@@ -2,6 +2,7 @@
 
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
+#include <openssl/err.h>
 
 #include <algorithm>
 #include <random>
@@ -25,8 +26,7 @@ asio::ssl::context ClientConnection::makeContext(bool mutual)
 	asio::ssl::context ctx(asio::ssl::context::tls_client);
 	SSL_CTX_set_min_proto_version(ctx.native_handle(), TLS1_3_VERSION);
 	if (SSL_CTX_set1_groups_list(ctx.native_handle(), "X25519MLKEM768") != 1) {
-		logcritical("hybrid PQ group not available - need OpenSSL 3.5+");
-		return;
+		fail("hybrid PQ group not available - need OpenSSL 3.5+");
 	}
 
 	// Trust ONLY our CA - never the system store.
@@ -36,8 +36,9 @@ asio::ssl::context ClientConnection::makeContext(bool mutual)
 	if (mutual) {
 		ctx.use_certificate_chain_file(certs_.clientCertPath());
 		ctx.use_private_key_file(certs_.clientKeyPath(), asio::ssl::context::pem);
-		if (SSL_CTX_check_private_key(ctx.native_handle()) != 1)
-			logwarn("client certificate and key don't match");
+		if (SSL_CTX_check_private_key(ctx.native_handle()) != 1) {
+			fail("client certificate and key don't match");
+		}
 	}
 	ERR_clear_error();
 	return ctx;
@@ -66,10 +67,10 @@ asio::awaitable<std::shared_ptr<Channel>> ClientConnection::connectTls(bool mutu
 		asio::ip::make_address(host_, ec);
 		if (!ec) {
 			if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), host_.c_str()) != 1)
-				logwarn("cannot set expected server IP");
+				fail("cannot set expected server IP");
 		} else {
 			if (SSL_set1_host(ssl, host_.c_str()) != 1)
-				logwarn("cannot set expected server name");
+				fail("cannot set expected server name");
 			SSL_set_tlsext_host_name(ssl, host_.c_str());  // SNI
 		}
 
