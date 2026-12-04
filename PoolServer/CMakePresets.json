@@ -370,7 +370,7 @@
     },
     {
       "name": "debug-msvc",
-      "displayName": "Release (MSVC)",
+      "displayName": "Debug (MSVC)",
       "configurePreset": "win-debug",
       "description": "Optimized release build."
     }
