@@ -16,6 +16,7 @@
 #include <thread>
 #include <condition_variable>
 #include <source_location>
+#include <iostream>
 
 #include "Threading.h"
 #include "Types.h"
@@ -215,6 +216,10 @@ public:
 	/// Directory for logfiles
 	/// </summary>
 	static inline std::filesystem::path log_directory = "";
+	/// <summary>
+	/// whether to write log messages to console
+	/// </summary>
+	static inline bool LogToConsole = true;
 
 	enum class MessageType
 	{
@@ -283,6 +288,8 @@ struct [[maybe_unused]] __info
 	{
 		std::string mes = fmt::format("{:<25} {} {} {:<30}\t{}", std::filesystem::path(a_loc.file_name()).filename().string() + "(" + std::to_string(static_cast<int>(a_loc.line())) + "):", "[info]    ", Logging::TimePassed(), "[" + func + "]", fmt::format(a_fmt, std::forward<Args>(a_args)...) + "\n");
 		Logging::LogMessage(Logging::MessageType::Log, mes);
+		if (Logging::LogToConsole)
+			std::cout << mes;
 	}
 };
 
@@ -302,6 +309,8 @@ struct [[maybe_unused]] __warn
 	{
 		std::string mes = fmt::format("{:<25} {} {} {:<30}\t{}", std::filesystem::path(a_loc.file_name()).filename().string() + "(" + std::to_string(static_cast<int>(a_loc.line())) + "):", "[warning] ", Logging::TimePassed(), "[" + func + "]", fmt::format(a_fmt, std::forward<Args>(a_args)...) + "\n");
 		Logging::LogMessage(Logging::MessageType::Log, mes);
+		if (Logging::LogToConsole)
+			std::cout << mes;
 	}
 };
 
@@ -321,6 +330,8 @@ struct [[maybe_unused]] __critical
 	{
 		std::string mes = fmt::format("{:<25} {} {} {:<30}\t{}", std::filesystem::path(a_loc.file_name()).filename().string() + "(" + std::to_string(static_cast<int>(a_loc.line())) + "):", "[critical]", Logging::TimePassed(), "[" + func + "]", fmt::format(a_fmt, std::forward<Args>(a_args)...) + "\n");
 		Logging::LogMessage(Logging::MessageType::Log, mes);
+		if (Logging::LogToConsole)
+			std::cout << mes;
 	}
 };
 

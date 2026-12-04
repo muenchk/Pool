@@ -13,7 +13,7 @@ namespace CommonLib
 												 ping_(stream_.get_executor()),
 												 idleTimeout_(idleTimeout),
 												 pingInterval_(pingInterval) {
-			_endpoint = socket.remote_endpoint();
+			//_endpoint = socket.remote_endpoint();
 		}
 
 		void Channel::start(MessageCb onMessage, CloseCb onClose)

@@ -24,7 +24,8 @@ namespace CommonLib
 
 	typedef uint64_t FormID;
 
-	template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+	template <class T>
+		requires std::is_base_of_v<ISerializable, T>
 	struct FormIDLess
 	{
 		bool operator()(const std::shared_ptr<T>& lhs, const std::shared_ptr<T>& rhs) const

@@ -12,6 +12,9 @@ namespace CommonLib
 	class TaskController;
 	class ExecutionHandler;
 
+	using FormCreateCallback = std::function<void(Ref<ISerializable>, uint64_t type)>;
+	using FormDeleteCallback = std::function<void(FormID formid, uint64_t type)>;
+
 	class Data : public std::enable_shared_from_this<Data>
 	{
 		// static
@@ -38,7 +41,10 @@ namespace CommonLib
 		/// <summary>
 		/// List of forms that could not be immediately be deleted
 		/// </summary>
-		std::deque<Ref<ISerializable>> _deletequeue;
+		ts_deque<Ref<ISerializable>> _deletequeue;
+
+		FormCreateCallback _formCreateCallback = nullptr;
+		FormDeleteCallback _formDeleteCallback = nullptr;
 
 		/// <summary>
 		/// number of reeserved form ids
@@ -177,6 +183,17 @@ namespace CommonLib
 		/// <returns></returns>
 		std::shared_ptr<Data> GetShared();
 
+		/// <summary>
+		/// sets a callback called whenever a new form is created. It does not fire during save load
+		/// </summary>
+		/// <param name="callback"></param>
+		void SetFormCreateCallback(FormCreateCallback callback);
+		/// <summary>
+		/// sets a callback called whenever a form is deleted. It does not fire during load
+		/// </summary>
+		/// <param name="callback"></param>
+		void SetFormDeleteCallback(FormDeleteCallback callback);
+
 		static Data* GetSingleton();
 
 		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
@@ -189,7 +206,8 @@ namespace CommonLib
 		/// <typeparam name="T">The type of form to be created</typeparam>
 		/// <typeparam name=""></typeparam>
 		/// <returns>a registered form, or nullptr if the form cannot be created</returns>
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		Ref<T> CreateForm()
 		{
 			auto form = MakeForm<T>();
@@ -206,6 +224,8 @@ namespace CommonLib
 				_hashmap.insert_or_assign(formid, dynamic_pointer_cast<ISerializable>(form));
 			}
 			form->SetChanged();
+			if (_formCreateCallback)
+				_formCreateCallback(form, form->GetType());
 			return form;
 		}
 
@@ -219,7 +239,8 @@ namespace CommonLib
 		/// <param name="form">The form to be registered</param>
 		/// <param name="needsFormID">Whether the form needs an id before it is registered</param>
 		/// <returns></returns>
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		bool RegisterForm(Ref<T> form, bool needsFormID = false)
 		{
 			if (form) {
@@ -240,36 +261,48 @@ namespace CommonLib
 			return false;
 		}
 
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		bool DeleteForm(Ref<T> form, bool queueDeletetion = true)
 		{
 			if (form) {
 				if (form->CanDelete()) {
 					// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
 					if (form->WasSaved() == false) {
-						std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+						{
+							std::unique_lock<std::shared_mutex> guard(_hashmapLock);
 
-						form->SetFlag(ISerializable::SerializableFlags::Deleted);
+							form->SetFlag(ISerializable::SerializableFlags::Deleted);
+							form->Clear();
+							_hashmap.erase(form->GetFormID());
+						}
+						if (_formDeleteCallback)
+							_formDeleteCallback(form->GetFormID(), form->GetType());
 
-						form->Clear();
-						_hashmap.erase(form->GetFormID());
 					} else {
 						form->SetFlag(ISerializable::SerializableFlags::Deleted);
+
+						if (_formDeleteCallback)
+							_formDeleteCallback(form->GetFormID(), form->GetType());
 					}
 					return true;
 				} else {
 					// save that the form should be deleted
 					if (queueDeletetion)
 						_deletequeue.push_back(form);
+					return true;
 				}
 			} else {
 				return false;
 			}
 		}
 
+		void DeleteQueuedForms();
+
 		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
 
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
 		Ref<T> ResolveFormID(FormID formid)
 		{
 			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
@@ -283,6 +316,27 @@ namespace CommonLib
 		}
 
 		template <class T>
+			requires std::is_base_of_v<ISerializable, T> && (std::is_same<ISerializable, T>::value == false)
+		std::deque<Ref<T>> GetFormsOfType()
+		{
+			uint64_t type = 0;
+			if constexpr (requires { T::kFormType; }) {
+				type = T::kFormType;
+			} else
+				type = T().GetType();
+			std::deque<Ref<T>> vec;
+			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
+			for (auto& [_, form] : _hashmap) {
+				if (form->GetType() == type) {
+					if (auto t = form->As<T>(); t) {
+						vec.push_back(t);
+					}
+				}
+			}
+		}
+
+		template <class T>
+			requires std::is_base_of_v<IFunctionFactory, T>
 		std::shared_ptr<T> CreateFunction()
 		{
 			if constexpr (requires { T::GetTypeStatic(); }) {
@@ -300,7 +354,8 @@ namespace CommonLib
 			// if no factory was registered return empty
 			return nullptr;
 		}
-		template <class T, class U, typename = std::enable_if<std::is_base_of<IFunctionFactory, T>::value>>
+		template <class T, class U>
+			requires std::is_base_of_v<IFunctionFactory, T> && std::is_base_of_v<IFunction, U>
 		std::shared_ptr<U> CreateFunction()
 		{
 			return dynamic_pointer_cast<U>(T::GetSingleton()->CreateFunction(this));

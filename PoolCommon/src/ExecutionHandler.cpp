@@ -957,6 +957,7 @@ namespace CommonLib
 		        + 8 /*len of ids*/ + _waitingExecutions.size() * 8      //
 		        + 8 /*len of ids*/ + _waitingExecutionsExec.size() * 8  //
 			;
+		return size;
 	}
 
 	bool ExecutionHandler::WriteData(Buffer::ArrayBuffer& buffer)

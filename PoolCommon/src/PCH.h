@@ -17,6 +17,8 @@
 #include <string_view>
 #include <string>
 
+#include <deque>
+
 #pragma warning(push)
 
 #include <codecvt>

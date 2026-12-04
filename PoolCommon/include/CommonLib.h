@@ -15,8 +15,10 @@
 
 #include "Network/CertificateManager.h"
 #include "Network/Channel.h"
+#include "Network/Common.h"
+#include "Network/Computer.h"
 
 namespace CommonLib
 {
-	std::shared_ptr<Data> InitCommonLib(std::shared_ptr<Settings> settings);
+	std::shared_ptr<Data> InitCommonLib(std::shared_ptr<Settings> settings, std::filesystem::path log_directory = ".");
 }

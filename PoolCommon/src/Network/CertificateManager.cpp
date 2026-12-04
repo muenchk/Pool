@@ -1,4 +1,5 @@
 #include "Network/CertificateManager.h"
+#include "Network/Common.h"
 
 #include <fcntl.h>
 #include <openssl/bn.h>
@@ -397,7 +398,7 @@ namespace CommonLib
 		{
 			EVP_PKEY* k = EVP_EC_gen("P-256");
 			if (!k)
-				logcritical("EC key generation failed");
+				fail("EC key generation failed");
 			return PKey(k);
 		}
 
@@ -405,7 +406,7 @@ namespace CommonLib
 		{
 			Bio b(BIO_new(BIO_s_mem()));
 			if (!PEM_write_bio_PrivateKey(b.get(), k, nullptr, nullptr, 0, nullptr, nullptr))
-				logcritical("cannot encode key");
+				fail("cannot encode key");
 			return bioToString(b.get());
 		}
 
@@ -413,7 +414,7 @@ namespace CommonLib
 		{
 			Bio b(BIO_new(BIO_s_mem()));
 			if (!PEM_write_bio_X509(b.get(), c))
-				logcritical("cannot encode certificate");
+				fail("cannot encode certificate");
 			return bioToString(b.get());
 		}
 
@@ -421,10 +422,10 @@ namespace CommonLib
 		{
 			Bio b(BIO_new_file(p.string().c_str(), "r"));
 			if (!b)
-				logcritical("cannot open {}", p.string());
+				fail("cannot open {}", p.string());
 			EVP_PKEY* k = PEM_read_bio_PrivateKey(b.get(), nullptr, nullptr, nullptr);
 			if (!k)
-				logcritical("cannot parse private key {}", p.string());
+				fail("cannot parse private key {}", p.string());
 			return PKey(k);
 		}
 
@@ -432,10 +433,10 @@ namespace CommonLib
 		{
 			Bio b(BIO_new_file(p.string().c_str(), "r"));
 			if (!b)
-				logcritical("cannot open {}", p.string());
+				fail("cannot open {}", p.string());
 			X509* c = PEM_read_bio_X509(b.get(), nullptr, nullptr, nullptr);
 			if (!c)
-				logcritical("cannot parse certificate {}", p.string());
+				fail("cannot parse certificate {}", p.string());
 			return Cert(c);
 		}
 
@@ -444,7 +445,7 @@ namespace CommonLib
 			Bio b = memBio(pem);
 			X509* c = PEM_read_bio_X509(b.get(), nullptr, nullptr, nullptr);
 			if (!c)
-				logcritical("cannot parse certificate");
+				fail("cannot parse certificate");
 			return Cert(c);
 		}
 
@@ -456,7 +457,7 @@ namespace CommonLib
 			X509V3_set_ctx(&ctx, issuer, cert, nullptr, nullptr, 0);
 			X509_EXTENSION* ext = X509V3_EXT_conf_nid(nullptr, &ctx, nid, value);
 			if (!ext)
-				logcritical("bad extension: {}", value);
+				fail("bad extension: {}", value);
 			X509_add_ext(cert, ext, -1);
 			X509_EXTENSION_free(ext);
 		}
@@ -467,7 +468,7 @@ namespace CommonLib
 		{
 			Cert c(X509_new());
 			if (!c)
-				logcritical("X509_new");
+				fail("X509_new");
 			X509_set_version(c.get(), 2);  // v3
 
 			BIGNUM* bn = BN_new();
@@ -503,7 +504,7 @@ namespace CommonLib
 				break;
 			}
 			if (!X509_sign(c.get(), signKey, EVP_sha256()))
-				logcritical("X509_sign");
+				fail("X509_sign");
 			return c;
 		}
 
@@ -666,7 +667,7 @@ namespace CommonLib
 			validateName(clientName);
 			unsigned char raw[16];
 			if (RAND_bytes(raw, sizeof raw) != 1)
-				logcritical("RAND_bytes");
+				fail("RAND_bytes");
 			static const char* hex = "0123456789abcdef";
 			std::string token;
 			for (unsigned char b : raw) {
@@ -711,12 +712,12 @@ namespace CommonLib
 			Bio b = memBio(csrPem);
 			Req req(PEM_read_bio_X509_REQ(b.get(), nullptr, nullptr, nullptr));
 			if (!req)
-				logcritical("invalid CSR");
+				fail("invalid CSR");
 
 			EVP_PKEY* pub = X509_REQ_get0_pubkey(req.get());
 			// The CSR is signed with the private key: a valid signature proves possession.
 			if (!pub || X509_REQ_verify(req.get(), pub) != 1)
-				logcritical("CSR signature invalid");
+				fail("CSR signature invalid");
 			if (!EVP_PKEY_is_a(pub, "EC"))
 				throw std::runtime_error("only EC keys are accepted");
 
@@ -781,7 +782,7 @@ namespace CommonLib
 				reinterpret_cast<const unsigned char*>("pending"), -1, -1, 0);
 			X509_REQ_set_pubkey(req.get(), key.get());
 			if (!X509_REQ_sign(req.get(), key.get(), EVP_sha256()))
-				logcritical("cannot sign CSR");
+				fail("cannot sign CSR");
 			Bio b(BIO_new(BIO_s_mem()));
 			PEM_write_bio_X509_REQ(b.get(), req.get());
 			return bioToString(b.get());
@@ -793,7 +794,7 @@ namespace CommonLib
 			PKey k = loadKey(clientKeyPath());
 			Cert ca = loadCert(caCertPath());
 			if (X509_check_private_key(c.get(), k.get()) != 1)
-				logcritical("server returned a certificate that doesn't match our key");
+				fail("server returned a certificate that doesn't match our key");
 			if (!chainsTo(c.get(), ca.get()))
 				throw std::runtime_error("server returned a certificate not signed by our CA");
 			writeFile(clientCertPath(), certToPem(c.get()), 0644);

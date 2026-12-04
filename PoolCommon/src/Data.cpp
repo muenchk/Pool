@@ -350,6 +350,16 @@ namespace CommonLib
 		return shared_from_this();
 	}
 
+	void Data::SetFormCreateCallback(FormCreateCallback callback)
+	{
+		_formCreateCallback = callback;
+	}
+
+	void Data::SetFormDeleteCallback(FormDeleteCallback callback)
+	{
+		_formDeleteCallback = callback;
+	}
+
 	Data* Data::GetSingleton()
 	{
 		static Data data;
@@ -392,6 +402,33 @@ namespace CommonLib
 		{
 			logwarn("An error occurred while reading a form: {}", e.what());
 			return nullptr;
+		}
+	}
+
+	void Data::DeleteQueuedForms()
+	{
+		// tries to delete all forms in the delete queue
+		for (auto itr = _deletequeue.begin_locked(); itr != _deletequeue.end_locked(); ++itr) {
+			if ((*itr)->CanDelete()) {
+				// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
+				if ((*itr)->WasSaved() == false) {
+					{
+						std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+
+						(*itr)->SetFlag(ISerializable::SerializableFlags::Deleted);
+
+						(*itr)->Clear();
+						_hashmap.erase((*itr)->GetFormID());
+					}
+					if (_formDeleteCallback)
+						_formDeleteCallback((*itr)->GetFormID(), (*itr)->GetType());
+				} else {
+					(*itr)->SetFlag(ISerializable::SerializableFlags::Deleted);
+					if (_formDeleteCallback)
+						_formDeleteCallback((*itr)->GetFormID(), (*itr)->GetType());
+				}
+				itr = _deletequeue.erase(itr);
+			}
 		}
 	}
 

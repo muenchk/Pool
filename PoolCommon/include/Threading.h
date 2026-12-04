@@ -1,8 +1,3 @@
-/*
-* Copyright		@Kai Münch		2026
-* This is a preexisting file.
-*/
-
 #pragma once
 
 #include <atomic>
@@ -20,12 +15,48 @@ public:
 		_flag = &flag;
 		while (flag.test_and_set(std::memory_order_acquire));
 	}
+	Spinlock(std::atomic_flag* flag)
+	{
+		_flag = flag;
+		while (flag->test_and_set(std::memory_order_acquire));
+	}
 
 	Spinlock(const Spinlock&) = delete;
 
 	~Spinlock()
 	{
 		_flag->clear(std::memory_order_release);
+	}
+};
+
+/// <summary>
+/// Spinlock aka. Busy Waiting
+/// </summary>
+class Spinlock_Conditional
+{
+	std::atomic_flag* _flag = nullptr;
+
+public:
+	Spinlock_Conditional() {};
+	Spinlock_Conditional(std::atomic_flag& flag)
+	{
+		_flag = &flag;
+		while (flag.test_and_set(std::memory_order_acquire));
+	}
+	Spinlock_Conditional(std::atomic_flag* flag)
+	{
+		if (flag) {
+			_flag = flag;
+			while (flag->test_and_set(std::memory_order_acquire));
+		}
+	}
+
+	Spinlock_Conditional(const Spinlock&) = delete;
+
+	~Spinlock_Conditional()
+	{
+		if (_flag)
+			_flag->clear(std::memory_order_release);
 	}
 };
 
