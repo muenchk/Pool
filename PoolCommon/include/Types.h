@@ -1,14 +1,7 @@
-/*
-* Copyright		@Kai Münch		2026
-* This is a preexisting file.
-*/
-
 #pragma once
 
 #include "Threading.h"
-//#include "Util.h"
-
-#include <deque>
+#include "Util.h"
 
 /// <summary>
 /// thread safe std::Sdeque wrapper
@@ -228,6 +221,161 @@ public:
 		return _queue.crend();
 	}
 
+	class iterator
+	{
+		friend class ts_deque;
+	public:
+		using base_iterator = typename std::deque<T, Allocator>::iterator;
+
+		iterator(base_iterator it, std::atomic_flag* flag) : it(it), lock(std::move(Spinlock_Conditional(flag)))
+		{
+		}
+
+		T& operator*()
+		{
+			return *it;
+		}
+
+		T* operator->()
+		{
+			return &*it;
+		}
+
+		iterator& operator++()
+		{
+			++it;
+			return *this;
+		}
+
+		bool operator==(const iterator& other) const
+		{
+			return it == other.it;
+		}
+
+		bool operator!=(const iterator& other) const
+		{
+			return it != other.it;
+		}
+
+	private:
+
+		void repoint(base_iterator new_it)
+		{
+			it = new_it;
+		}
+
+		base_iterator base() const
+		{
+			return it;
+		}
+
+		base_iterator it;
+		Spinlock_Conditional lock;
+	};
+
+	class const_iterator
+	{
+		friend class ts_deque;
+	public:
+		using base_iterator = typename std::deque<T, Allocator>::const_iterator;
+
+		const_iterator(base_iterator it, std::atomic_flag* flag) : it(it), lock(std::move(Spinlock_Conditional(flag)))
+		{
+		}
+
+		const T& operator*() const
+		{
+			return *it;
+		}
+
+		const T* operator->() const
+		{
+			return &*it;
+		}
+
+		const_iterator& operator++()
+		{
+			++it;
+			return *this;
+		}
+
+		bool operator==(const const_iterator& other) const
+		{
+			return it == other.it;
+		}
+
+		bool operator!=(const const_iterator& other) const
+		{
+			return it != other.it;
+		}
+
+	private:
+
+		void repoint(base_iterator new_it)
+		{
+			it = new_it;
+		}
+
+		base_iterator base() const
+		{
+			return it;
+		}
+
+		base_iterator it;
+		Spinlock_Conditional lock;
+	};
+
+	/// <summary>
+	/// returns a locking iterator to the begin of the deque. Only one iterator can exist at any time
+	/// </summary>
+	/// <returns></returns>
+	iterator begin_locked()
+	{
+		return iterator(_queue.begin(), &_flag);
+	}
+	/// <summary>
+	/// DOES NOT HOLD A LOCK
+	/// </summary>
+	/// <returns></returns>
+	iterator end_locked()
+	{
+		return iterator(_queue.end(), nullptr);
+	}
+
+	/// <summary>
+	/// returns a locking iterator to the begin of the deque. Only one iterator can exist at any time
+	/// </summary>
+	/// <returns></returns>
+	const_iterator begin_locked() const
+	{
+		return const_iterator(_queue.begin(), &_flag);
+	}
+	/// <summary>
+	/// DOES NOT HOLD A LOCK
+	/// </summary>
+	/// <returns></returns>
+	const_iterator end_locked() const
+	{
+		return const_iterator(_queue.end(), nullptr);
+	}
+
+	/// <summary>
+	/// returns a locking iterator to the begin of the deque. Only one iterator can exist at any time
+	/// </summary>
+	/// <returns></returns>
+	const_iterator cbegin_locked() const
+	{
+		return const_iterator(_queue.cbegin(), &_flag);
+	}
+	/// <summary>
+	/// DOES NOT HOLD A LOCK
+	/// </summary>
+	/// <returns></returns>
+	const_iterator cend_locked() const
+	{
+		return const_iterator(_queue.cend(), nullptr);
+	}
+
 	bool empty()
 	{
 		Spinlock guard(_flag);
@@ -262,6 +410,13 @@ public:
 	{
 		Spinlock guard(_flag);
 		_queue.emplace(pos, std::forward<Args>(args)...);
+	}
+	template <typename... Args>
+	iterator& emplace(iterator& pos, Args&&... args)
+	{
+		auto new_base = _queue.emplace(pos.base(), std::forward<Args>(args)...);
+		pos.repoint(new_base);
+		return pos;
 	}
 	template <class... Args>
 	std::deque<T, Allocator>::value_type& emplace_back(Args&&... args)
@@ -327,6 +482,17 @@ public:
 		Spinlock guard(_flag);
 		return _queue.erase(first, last);
 	}
+	iterator& erase(iterator& pos)
+	{
+		auto next_base = _queue.erase(pos.base());
+		pos.repoint(next_base);
+		return pos;
+	}
+	void erase_range(size_t first_idx, size_t last_idx)
+	{
+		Spinlock_Conditional lock(&_flag);
+		_queue.erase(_queue.begin() + first_idx, _queue.begin() + last_idx);
+	}
 	std::deque<T, Allocator>::iterator insert(std::deque<T, Allocator>::const_iterator pos, const T& value)
 	{
 		Spinlock guard(_flag);
@@ -352,6 +518,37 @@ public:
 	{
 		Spinlock guard(_flag);
 		return _queue.insert(pos, ilist);
+	}
+	iterator& insert(iterator& pos, const T& value)
+	{
+		auto new_base = _queue.insert(pos.base(), value);
+		pos.repoint(new_base);
+		return pos;
+	}
+	iterator& insert(iterator& pos, T&& value)
+	{
+		auto new_base = _queue.insert(pos.base(), std::move(value));
+		pos.repoint(new_base);
+		return pos;
+	}
+	iterator& insert(iterator& pos, std::deque<T, Allocator>::size_type count, const T& value)
+	{
+		auto new_base = _queue.insert(pos.base(), count, value);
+		pos.repoint(new_base);
+		return pos;
+	}
+	template <typename InputIt>
+	iterator& insert(iterator& pos, InputIt first, InputIt last)
+	{
+		auto new_base = _queue.insert(pos.base(), first, last);
+		pos.repoint(new_base);
+		return pos;
+	}
+	iterator& insert(iterator& pos, std::initializer_list<T> ilist)
+	{
+		auto new_base = _queue.insert(pos.base(), ilist);
+		pos.repoint(new_base);
+		return pos;
 	}
 
 	std::deque<T, Allocator>::value_type& ts_front()
