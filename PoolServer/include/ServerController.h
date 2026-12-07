@@ -10,6 +10,10 @@ namespace PoolServer
 	private:
 		Server* _server = nullptr;
 
+		void OnDisconnect(std::shared_ptr<Client> client);
+		void OnConnect(std::shared_ptr<Client> client);
+		void OnMessage(std::shared_ptr<Client> client, const std::string& message);
+
 	public :
 		static ServerController* GetSingleton();
 

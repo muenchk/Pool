@@ -2,6 +2,21 @@
 
 namespace PoolServer
 {
+	void ServerController::OnDisconnect(std::shared_ptr<Client> client)
+	{
+		loginfo("[server] '{}' disconnected", client->name());
+	}
+	void ServerController::OnConnect(std::shared_ptr<Client> client)
+	{
+		loginfo("{}", "[server] '" + client->name() + "' connected from " + client->address() + " (id " +
+						  client->id().substr(0, 16) + "...)");
+	}
+	void ServerController::OnMessage(std::shared_ptr<Client> client, const std::string& message)
+	{
+		loginfo("[server] <{}> {}", client->name(), message);
+		// client.id() / client.name() come from the verified certificate - never from `message`.
+		client->send("ACK: " + message);  // reply to exactly this client
+	}
 	ServerController* ServerController::GetSingleton()
 	{
 		static ServerController controller;
@@ -20,17 +35,14 @@ namespace PoolServer
 
 			// 3. Run the server. This handler is called for EVERY message from an authenticated
 			//    client, with an object identifying the client and the message itself.
-			_server = new Server(certs, port, [](std::shared_ptr<Client> client, const std::string& message) {
-				loginfo("[server] <{}> {}", client->name(), message);
-				// client.id() / client.name() come from the verified certificate - never from `message`.
-				client->send("ACK: " + message);  // reply to exactly this client
+			_server = new Server(certs, port, [this](std::shared_ptr<Client> client, const std::string& message) {
+				OnMessage(client, message);
 			});
 
-			_server->onConnect([](std::shared_ptr<Client> c) {
-				loginfo("{}", "[server] '" + c->name() + "' connected from " + c->address() + " (id " +
-								  c->id().substr(0, 16) + "...)");
+			_server->onConnect([this](std::shared_ptr<Client> c) {
+				OnConnect(c);
 			});
-			_server->onDisconnect([](std::shared_ptr<Client> c) { loginfo("[server] '{}' disconnected", c->name()); });
+			_server->onDisconnect([this](std::shared_ptr<Client> c) { OnDisconnect(c); });
 
 			asio::signal_set signals(_server->io(), SIGINT, SIGTERM);
 			signals.async_wait([server = _server](const error_code&, int) { server->stop(); });
