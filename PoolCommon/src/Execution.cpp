@@ -3,14 +3,14 @@
 * Derived from Test.cpp from TimeFuzz
 */
 
-#include "Execution.h"
-#include "Input.h"
-#include "Serializable.h"
-#include "Processes.h"
+#include "CommonLib/Execution.h"
+#include "CommonLib/Input.h"
+#include "CommonLib/Serializable.h"
+#include "CommonLib/Processes.h"
 
-#include "Hashing.h"
+#include "CommonLib/Hashing.h"
 
-#include "LoadResolver.h"
+#include "CommonLib/LoadResolver.h"
 
 #define PIPE_SIZE 1048576
 

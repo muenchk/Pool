@@ -1,9 +1,9 @@
-#include "Data.h"
-#include "Utility.h"
-#include "LZMAStreamBuf.h"
-#include "LoadResolver.h"
-#include "TaskController.h"
-#include "ExecutionHandler.h"
+#include "CommonLib/Data.h"
+#include "CommonLib/Utility.h"
+#include "CommonLib/LZMAStreamBuf.h"
+#include "CommonLib/LoadResolver.h"
+#include "CommonLib/TaskController.h"
+#include "CommonLib/ExecutionHandler.h"
 
 
 #include <filesystem>

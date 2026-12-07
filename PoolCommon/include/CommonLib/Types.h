@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Threading.h"
-#include "Util.h"
+#include "CommonLib/Threading.h"
+#include "CommonLib/Util.h"
 
 /// <summary>
 /// thread safe std::Sdeque wrapper

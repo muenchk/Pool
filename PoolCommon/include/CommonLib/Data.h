@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Serializable.h"
-#include "Settings.h"
-#include "Function.h"
+#include "CommonLib/Serializable.h"
+#include "CommonLib/Settings.h"
+#include "CommonLib/Function.h"
 
 #include <memory>
 

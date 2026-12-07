@@ -3,10 +3,10 @@
 * This is a preexisting file.
 */
 
-#include "Function.h"
-#include "BufferOperations.h"
-#include "Logging.h"
-#include "Utility.h"
+#include "CommonLib/Function.h"
+#include "CommonLib/BufferOperations.h"
+#include "CommonLib/Logging.h"
+#include "CommonLib/Utility.h"
 
 namespace CommonLib
 {

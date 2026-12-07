@@ -5,10 +5,10 @@
 
 #pragma once
 
-#include "Function.h"
-#include "Executable.h"
-#include "Input.h"
-#include "CommandLineArgs.h"
+#include "CommonLib/Function.h"
+#include "CommonLib/Executable.h"
+#include "CommonLib/Input.h"
+#include "CommonLib/CommandLineArgs.h"
 
 namespace CommonLib
 {

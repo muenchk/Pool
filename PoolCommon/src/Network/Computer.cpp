@@ -1,6 +1,6 @@
-#include "Network/Computer.h"
+#include "CommonLib/Network/Computer.h"
 
-#include "Utility.h"
+#include "CommonLib/Utility.h"
 
 namespace CommonLib
 {

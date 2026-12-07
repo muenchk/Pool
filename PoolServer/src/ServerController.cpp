@@ -1,6 +1,6 @@
 #include "ServerController.h"
 
-namespace PoolServer
+namespace ServerN
 {
 	void ServerController::OnDisconnect(std::shared_ptr<Client> client)
 	{

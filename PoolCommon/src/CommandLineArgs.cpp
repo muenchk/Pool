@@ -1,4 +1,4 @@
-#include "CommandLineArgs.h"
+#include "CommonLib/CommandLineArgs.h"
 
 size_t Hashing::hash(CommonLib::CommandLineArgs& cmdArgs)
 {

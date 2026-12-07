@@ -1,6 +1,8 @@
 #pragma once
 
-namespace PoolServer
+#include "CommonLib/Settings.h"
+
+namespace ServerN
 {
 	class Settings : public CommonLib::Settings
 	{

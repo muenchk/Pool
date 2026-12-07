@@ -18,8 +18,8 @@
 #include <source_location>
 #include <iostream>
 
-#include "Threading.h"
-#include "Types.h"
+#include "CommonLib/Threading.h"
+#include "CommonLib/Types.h"
 
 #if !defined(__PRETTY_FUNCTION__) && !defined(__GNUC__)
 #	define __PRETTY_FUNCTION__ __FUNCSIG__

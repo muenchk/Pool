@@ -13,8 +13,8 @@
 */
 
 
-#include "LZMAStreamBuf.h"
-#include "Logging.h"
+#include "CommonLib/LZMAStreamBuf.h"
+#include "CommonLib/Logging.h"
 #include <cassert>
 
 namespace CommonLib

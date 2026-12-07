@@ -3,17 +3,17 @@
 * This is a preexisting file.
 */
 
-#include "Data.h"
-#include "ExecutionHandler.h"
-#include "Processes.h"
-#include "Logging.h"
-#include "Data.h"
-#include "BufferOperations.h"
-#include "IPCommManager.h"
-#include "Settings.h"
-#include "LoadResolver.h"
-#include "TaskController.h"
-#include "Utility.h"
+#include "CommonLib/Data.h"
+#include "CommonLib/ExecutionHandler.h"
+#include "CommonLib/Processes.h"
+#include "CommonLib/Logging.h"
+#include "CommonLib/Data.h"
+#include "CommonLib/BufferOperations.h"
+#include "CommonLib/IPCommManager.h"
+#include "CommonLib/Settings.h"
+#include "CommonLib/LoadResolver.h"
+#include "CommonLib/TaskController.h"
+#include "CommonLib/Utility.h"
 #include <functional>
 //#include <io.h>
 

@@ -3,7 +3,7 @@
 #include "server.h"
 #include "Settings.h"
 
-namespace PoolServer
+namespace ServerN
 {
 	class ServerController
 	{

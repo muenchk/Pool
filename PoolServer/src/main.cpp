@@ -6,16 +6,36 @@
 #include "ServerController.h"
 #include "Settings.h"
 
-using namespace PoolServer;
+using namespace ServerN;
 using CertificateManager = CommonLib::Network::CertificateManager;
+
+std::vector<std::string> _configPathLocal = {
+	".\\data\\config.json"
+};
+
+std::vector<std::string> _configPaths = {
+	"C:\\ProgramData\\Pool\\PoolServer\\config.json",
+	"/etc/pool/poolserver/config.json"
+};
 
 int main(int argc, char** argv)
 {
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
+
+	auto findPath = [&](std::vector<std::string>& vec) -> std::filesystem::path {
+		for (auto& path : vec) {
+			if (std::filesystem::exists(path))
+				return path;
+		}
+		return "";
+	};
+	std::filesystem::path settingspath = findPath(CommonLib::Privileges::IsRunningElevated() ? _configPaths : _configPathLocal);
+
+	settings->LoadSettings(settingspath);
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
 
-	if (argc < 3) {
-		std::cerr << "usage: " << argv[0] << " <data_dir> <port> [--new-token <client-name>]\n";
+	if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
+		std::cerr << "usage: " << argv[0] << " [--new-token <client-name>]\n";
 		return 1;
 	}
 	if (argc >= 5 && std::string(argv[3]) == "--new-token") {

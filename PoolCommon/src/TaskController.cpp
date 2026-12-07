@@ -7,14 +7,14 @@
 #include <queue>
 #include <exception>
 
-#include "Data.h"
-#include "TaskController.h"
-#include "Threading.h"
-#include "BufferOperations.h"
-#include "Logging.h"
-#include "Settings.h"
-#include "Utility.h"
-#include "LoadResolver.h"
+#include "CommonLib/Data.h"
+#include "CommonLib/TaskController.h"
+#include "CommonLib/Threading.h"
+#include "CommonLib/BufferOperations.h"
+#include "CommonLib/Logging.h"
+#include "CommonLib/Settings.h"
+#include "CommonLib/Utility.h"
+#include "CommonLib/LoadResolver.h"
 
 namespace CommonLib
 {

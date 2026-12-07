@@ -1,6 +1,6 @@
 #include "Settings.h"
 
-namespace PoolServer
+namespace ServerN
 {
 	void Settings::LoadSettings(std::filesystem::path jsonpath)
 	{

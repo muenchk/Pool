@@ -36,9 +36,9 @@ using namespace std::literals;
 using namespace std::string_literals;
 using namespace std::string_view_literals;
 
-#include "CommonLib.h"
+#include "CommonLib/CommonLib.h"
 
-#include "Logging.h"
+#include "CommonLib/Logging.h"
 
 #ifdef NDEBUG
 #	include <spdlog/sinks/basic_file_sink.h>

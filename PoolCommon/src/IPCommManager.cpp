@@ -3,9 +3,9 @@
 * This is a preexisting file.
 */
 
-#include "IPCommManager.h"
-#include "Execution.h"
-#include "Logging.h"
+#include "CommonLib/IPCommManager.h"
+#include "CommonLib/Execution.h"
+#include "CommonLib/Logging.h"
 
 namespace CommonLib
 {

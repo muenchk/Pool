@@ -1,6 +1,7 @@
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 include_directories("${ROOT_DIR}/include")
+include_directories("${ROOT_DIR}/includeCommonLib")
 include_directories("${ROOT_DIR}/CrashHandler")
 include_directories("${ROOT_DIR}/DeathHandler")
 

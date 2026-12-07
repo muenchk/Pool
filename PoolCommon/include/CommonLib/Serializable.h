@@ -13,8 +13,8 @@
 #include <list>
 
 
-#include "Flags.h"
-#include "BufferOperations.h"
+#include "CommonLib/Flags.h"
+#include "CommonLib/BufferOperations.h"
 
 namespace CommonLib
 {
