@@ -1271,4 +1271,14 @@ namespace CommonLib
 	{
 		return dynamic_pointer_cast<IFunction>(std::make_shared<WriteExecutionInputCallback>());
 	}
+
+	ISerializable* ExecutionHandlerFactory::CreateForm(Data* data)
+	{
+		return new ExecutionHandler;
+	}
+	ExecutionHandlerFactory* ExecutionHandlerFactory::GetSingleton()
+	{
+		static ExecutionHandlerFactory factory;
+		return std::addressof(factory);
+	}
 }

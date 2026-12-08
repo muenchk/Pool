@@ -293,4 +293,23 @@ namespace CommonLib
 		if (_list.empty() == false)
 			_list.pop_back();
 	}
+
+	ISerializable* InputSingleFactory::CreateForm(Data* data)
+	{
+		return new InputSingle;
+	}
+	InputSingleFactory* InputSingleFactory::GetSingleton()
+	{
+		static InputSingleFactory factory;
+		return std::addressof(factory);
+	}
+	ISerializable* InputMultiFactory::CreateForm(Data* data)
+	{
+		return new InputMulti;
+	}
+	InputMultiFactory* InputMultiFactory::GetSingleton()
+	{
+		static InputMultiFactory factory;
+		return std::addressof(factory);
+	}
 }

@@ -45,7 +45,7 @@ namespace CommonLib
 			SAVE_WRITE_EXPR(ISerializable::WriteData(buffer));
 
 			SAVE_WRITE(buffer, uint32_t, version);
-			SAVE_WRITE(buffer, uint32_t, (uint32_t)_type);
+			SAVE_WRITE(buffer, uint32_t, (uint32_t)_computerType);
 			SAVE_WRITE(buffer, uint32_t, (uint32_t)_osType);
 			SAVE_WRITE_BUFFER(buffer, _ip.addr, 4);
 			SAVE_WRITE_BUFFER(buffer, _mac.addr, 6);
@@ -164,6 +164,28 @@ namespace CommonLib
 		void Computer::SetOSType(OSType type)
 		{
 			_osType = type;
+		}
+
+		size_t Computer::Hash()
+		{
+			size_t hs = std::hash<ComputerType>{}(_computerType);
+			hs = hs ^ (std::hash<OSType>{}(_osType) << 1);
+			hs = hs ^ (std::hash<std::string>{}(_name) << 1);
+			hs = hs ^ (std::hash<std::string>{}(_os) << 1);
+			hs = hs ^ (std::hash<std::string>{}(_ip.string()) << 1);
+			hs = hs ^ (std::hash<std::string>{}(_mac.string()) << 1);
+
+			return hs;
+		}
+
+		ISerializable* ComputerFactory::CreateForm(Data* data)
+		{
+			return new Computer();
+		}
+		ComputerFactory* ComputerFactory::GetSingleton()
+		{
+			static ComputerFactory factory;
+			return std::addressof(factory);
 		}
 	}
 }

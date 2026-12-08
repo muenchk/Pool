@@ -59,13 +59,11 @@ namespace CommonLib
 			static const uint32_t version = 0x1;
 
 		protected:
-			ComputerType _type = ComputerType::StatClient;
+			ComputerType _computerType = ComputerType::StatClient;
+			OSType _osType = OSType::MacOS;
 
 			std::string _name = "Anonymous Computer";
 			std::string _os = "Unknown";
-
-			ComputerType _computerType = ComputerType::StatClient;
-			OSType _osType = OSType::MacOS;
 
 			IPAddress _ip;
 			MacAddress _mac;
@@ -73,6 +71,7 @@ namespace CommonLib
 		public:
 			static const uint32_t kFormType = FormType::Computer;
 
+			// Inherited via ISerializable
 			virtual size_t GetDataSize();
 			virtual bool WriteData(Buffer::ArrayBuffer& buffer);
 			virtual bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver);
@@ -82,6 +81,7 @@ namespace CommonLib
 			virtual bool CanDelete();
 			virtual void Clear();
 			virtual uint32_t GetType();
+			size_t Hash() override;
 			
 			virtual ~Computer() {}
 
@@ -110,6 +110,15 @@ namespace CommonLib
 
 			virtual OSType GetOSType();
 			virtual void SetOSType(OSType type);
+		};
+
+		class ComputerFactory : public ISerializableFactory
+		{
+		public:
+// Inherited via ISerializableFactory
+			ISerializable* CreateForm(Data* data) override;
+
+			static ComputerFactory* GetSingleton();
 		};
 	}
 }

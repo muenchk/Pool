@@ -721,4 +721,14 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		}
 		return sum;
 	}
+
+	ISerializable* TaskControllerFactory::CreateForm(Data* data)
+	{
+		return new TaskController;
+	}
+	TaskControllerFactory* TaskControllerFactory::GetSingleton()
+	{
+		static TaskControllerFactory factory;
+		return std::addressof(factory);
+	}
 }

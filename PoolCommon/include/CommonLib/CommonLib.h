@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CommonLib/BufferOperations.h"
+#include "CommonLib/Cryptography.h"
 #include "CommonLib/Data.h"
 #include "CommonLib/Executable.h"
 #include "CommonLib/Execution.h"

@@ -438,4 +438,13 @@ namespace CommonLib
 
 #pragma endregion
 	};
+
+	class TaskControllerFactory : public ISerializableFactory
+	{
+	public:
+		// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static TaskControllerFactory* GetSingleton();
+	};
 }

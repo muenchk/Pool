@@ -23,7 +23,7 @@ namespace CommonLib
 			return _flags.HasFlag(InputFlags::Fragments);
 		}
 
-		virtual bool SetFragments() {
+		virtual void SetFragments() {
 			_flags.SetFlag(InputFlags::Fragments);
 		}
 
@@ -125,6 +125,15 @@ namespace CommonLib
 		virtual ~InputSingle() {}
 	};
 
+	class InputSingleFactory : public ISerializableFactory
+	{
+	public:
+		// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static InputSingleFactory* GetSingleton();
+	};
+
 	class InputMulti : public IInput
 	{
 	private:
@@ -178,5 +187,14 @@ namespace CommonLib
 		virtual void RemoveLastInput();
 
 		virtual ~InputMulti() {}
+	};
+
+	class InputMultiFactory : public ISerializableFactory
+	{
+	public:	
+// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static InputMultiFactory* GetSingleton();
 	};
 }

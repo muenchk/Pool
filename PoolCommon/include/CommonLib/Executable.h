@@ -63,4 +63,13 @@ namespace CommonLib
 		virtual void SetApplicationType(uint32_t type);
 		virtual uint32_t GetApplicationType();
 	};
+
+	class ExecutableFactory : public ISerializableFactory
+	{
+	public:
+		// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static ExecutableFactory* GetSingleton();
+	};
 }

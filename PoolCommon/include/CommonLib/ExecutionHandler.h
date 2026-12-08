@@ -485,4 +485,13 @@ namespace CommonLib
 
 		friend class ExecInitTestsCallback;
 	};
+
+	class ExecutionHandlerFactory : public ISerializableFactory
+	{
+	public:
+		// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static ExecutionHandlerFactory* GetSingleton();
+	};
 }

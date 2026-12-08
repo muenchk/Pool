@@ -318,5 +318,14 @@ namespace CommonLib
 
 		virtual bool HasChanged() override;
 	};
+
+	class ExecutionFactory : public ISerializableFactory
+	{
+	public:
+		// Inherited via ISerializableFactory
+		ISerializable* CreateForm(Data* data) override;
+
+		static ExecutionFactory* GetSingleton();
+	};
 }
 

@@ -21,6 +21,17 @@ namespace CommonLib
 		{
 			delete _hash;
 		}
+		bool IHash::operator==(const IHash& other) const
+		{
+			if (_length != other._length)
+				return false;
+			
+			for (int64_t i = 0; i < _length; i++) {
+				if (_hash[i] != other._hash[i])
+					return false;
+			}
+			return true;
+		}
 		SHA256* SHA256::Hash(std::string str)
 		{
 			SHA256* sha = new SHA256();
@@ -30,7 +41,7 @@ namespace CommonLib
 				str.size(),
 				sha->_hash);
 
-			std::ostringstream result;
+			return sha;
 		}
 		SHA256* SHA256::Hash(unsigned char* buffer, size_t length)
 		{
@@ -41,7 +52,7 @@ namespace CommonLib
 				length,
 				sha->_hash);
 
-			std::ostringstream result;
+			return sha;
 		}
 		SHA256* SHA256::HashFile(std::filesystem::path path)
 		{
@@ -104,7 +115,7 @@ namespace CommonLib
 				str.size(),
 				sha->_hash);
 
-			std::ostringstream result;
+			return sha;
 		}
 		SHA512* SHA512::Hash(unsigned char* buffer, size_t length)
 		{
@@ -115,7 +126,7 @@ namespace CommonLib
 				length,
 				sha->_hash);
 
-			std::ostringstream result;
+			return sha;
 		}
 		SHA512* SHA512::HashFile(std::filesystem::path path)
 		{
@@ -171,7 +182,7 @@ namespace CommonLib
 		}
 		IHash* Hash(HashType type, char* data, size_t length)
 		{
-			return Hash(type, data, length);
+			return Hash(type, (unsigned char*)data, length);
 		}
 		IHash* Hash(HashType type, unsigned char* data, size_t length)
 		{

@@ -937,6 +937,16 @@ namespace CommonLib
 			_registeredFactories = !_registeredFactories;
 		}
 	}
+
+	ISerializable* ExecutionFactory::CreateForm(Data* data)
+	{
+		return new Execution;
+	}
+	ExecutionFactory* ExecutionFactory::GetSingleton()
+	{
+		static ExecutionFactory factory;
+		return std::addressof(factory);
+	}
 }
 
 namespace Hashing

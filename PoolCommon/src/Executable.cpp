@@ -126,4 +126,24 @@ namespace CommonLib
 	{
 		return _name;
 	}
+
+	void Executable::SetApplicationType(uint32_t type)
+	{
+		_type = type;
+	}
+
+	uint32_t Executable::GetApplicationType()
+	{
+		return _type;
+	}
+
+	ISerializable* ExecutableFactory::CreateForm(Data* data)
+	{
+		return new Executable();
+	}
+	ExecutableFactory* ExecutableFactory::GetSingleton()
+	{
+		static ExecutableFactory factory;
+		return std::addressof(factory);
+	}
 }

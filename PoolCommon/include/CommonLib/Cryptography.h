@@ -28,6 +28,8 @@ namespace CommonLib
 			virtual ~IHash();
 
 			friend IHash* ReadHashFromBuffer(Buffer::ArrayBuffer& buffer);
+
+			bool operator==(const IHash& other) const;
 		};
 
 		class SHA256 : public IHash
