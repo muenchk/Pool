@@ -15,8 +15,9 @@ namespace CommonLib
 	using FormCreateCallback = std::function<void(Ref<ISerializable>, uint64_t type)>;
 	using FormDeleteCallback = std::function<void(FormID formid, uint64_t type)>;
 
-	class Data : public std::enable_shared_from_this<Data>
+	class IData
 	{
+	protected:
 		// static
 
 		/// <summary>
@@ -28,6 +29,217 @@ namespace CommonLib
 		/// </summary>
 		static inline std::unordered_map<uint64_t, ISerializableFactory*> _formFactories;
 
+	protected:
+
+		/// <summary>
+		/// creates a new form without registering it
+		/// </summary>
+		/// <typeparam name="T"></typeparam>
+		/// <typeparam name=""></typeparam>
+		/// <returns></returns>
+		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
+		Ref<T> MakeForm()
+		{
+			if constexpr (requires { T::kFormType; }) {
+				// if theres a static type var we look that up
+				if (_formFactories.contains(T::kFormType)) {
+					return _formFactories.at(T::kFormType)->CreateForm(this)->As<T>();
+				}
+			} else {
+				// otherwise we need to get the type using a temporary object
+				uint64_t type = T().GetType();
+				if (_formFactories.contains(type)) {
+					return _formFactories.at(type)->CreateForm(this)->As<T>();
+				}
+			}
+			// if no factory was registered return empty
+			return nullptr;
+		}
+
+		Ref<ISerializable> MakeForm(uint64_t type)
+		{
+			if (_formFactories.contains(type)) {
+				return _formFactories.at(type)->CreateForm(this);
+			}
+			// if no factory was registered return empty
+			return nullptr;
+		}
+
+	public:
+		IData();
+		virtual ~IData();
+
+		virtual void Init() = 0;
+
+		/// <summary>
+		/// Clear out all forms and memory used
+		/// </summary>
+		virtual void Dispose() = 0;
+		/// <summary>
+		/// Returns a shared pointer to this instance
+		/// </summary>
+		/// <returns></returns>
+		virtual std::shared_ptr<IData> GetShared() = 0;
+
+		/// <summary>
+		/// sets a callback called whenever a new form is created. It does not fire during save load
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void SetFormCreateCallback(FormCreateCallback callback) = 0;
+		/// <summary>
+		/// sets a callback called whenever a form is deleted. It does not fire during load
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void SetFormDeleteCallback(FormDeleteCallback callback) = 0;
+
+		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
+
+		static void RegisterFunctionFactory(uint64_t functionType, IFunctionFactory* factory);
+
+		virtual Ref<ISerializable> CreateFormRaw(uint64_t type) = 0;
+		/// <summary>
+		/// Creates a new form and registers it with the storage
+		/// </summary>
+		/// <typeparam name="T">The type of form to be created</typeparam>
+		/// <typeparam name=""></typeparam>
+		/// <returns>a registered form, or nullptr if the form cannot be created</returns>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T> && (std::is_same<ISerializable, T>::value == false)
+		Ref<T> CreateForm()
+		{
+			uint64_t type = 0;
+			if constexpr (requires { T::kFormType; }) {
+				type = T::kFormType;
+			} else
+				type = T().GetType();
+			auto form = CreateFormRaw(type);
+			if (form)
+				return form->As<T>();
+			else
+				return nullptr;
+		}
+
+		virtual Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer) = 0;
+
+		virtual bool RegisterFormRaw(Ref<ISerializable> form, bool needsFormID = false) = 0;
+		/// <summary>
+		/// Registers an exsting form with the storage (optionally gives the form a new form id)
+		/// </summary>
+		/// <typeparam name="T">Type of form to be registered</typeparam>
+		/// <typeparam name=""></typeparam>
+		/// <param name="form">The form to be registered</param>
+		/// <param name="needsFormID">Whether the form needs an id before it is registered</param>
+		/// <returns></returns>
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
+		bool RegisterForm(Ref<T> form, bool needsFormID = false)
+		{
+			return RegisterFormRaw(form, needsFormID);
+		}
+
+		virtual bool DeleteFormRaw(Ref<ISerializable>, bool queueDeletion = true) = 0;
+
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
+		bool DeleteForm(Ref<T> form, bool queueDeletetion = true)
+		{
+			return DeleteFormRaw(form, queueDeletetion);
+		}
+
+		virtual void DeleteQueuedForms() = 0;
+
+		virtual Ref<ISerializable> ResolveFormIDRaw(FormID formid) = 0;
+
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T>
+		Ref<T> ResolveFormID(FormID formid)
+		{
+			auto form = ResolveFormIDRaw(formid);
+			if (form)
+				return form->As<T>();
+			return nullptr;
+		}
+
+		virtual std::deque<Ref<ISerializable>> GetFormsOfType(uint64_t type) = 0;
+
+		template <class T>
+			requires std::is_base_of_v<ISerializable, T> && (std::is_same<ISerializable, T>::value == false)
+		std::deque<Ref<T>> GetFormsOfType()
+		{
+			uint64_t type = 0;
+			if constexpr (requires { T::kFormType; }) {
+				type = T::kFormType;
+			} else
+				type = T().GetType();
+			auto forms = GetFormsOfType(type);
+			std::deque<Ref<T>> res;
+			res.resize(forms.size());
+			for (int64_t i = 0; i < forms.size(); i++)
+				res[i] = forms[i]->As<T>();
+			return res;
+		}
+
+		template <class T>
+			requires std::is_base_of_v<IFunctionFactory, T>
+		std::shared_ptr<T> CreateFunction()
+		{
+			if constexpr (requires { T::GetTypeStatic(); }) {
+				// if theres a static type var we look that up
+				if (_functionFactories.contains(T::GetTypeStatic())) {
+					return _functionFactories.at(T::GetTypeStatic())->CreateForm(this);
+				}
+			} else {
+				// otherwise we need to get the type using a temporary object
+				uint64_t type = T().GetType();
+				if (_functionFactories.contains(type)) {
+					return _functionFactories.at(type)->CreateForm(this);
+				}
+			}
+			// if no factory was registered return empty
+			return nullptr;
+		}
+
+		template <class T, class U>
+			requires std::is_base_of_v<IFunctionFactory, T> && std::is_base_of_v<IFunction, U>
+		std::shared_ptr<U> CreateFunction()
+		{
+			return dynamic_pointer_cast<U>(T::GetSingleton()->CreateFunction(this));
+		}
+
+		virtual std::shared_ptr<IFunction> CreateFunction(uint64_t functionType) = 0;
+
+		virtual std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer) = 0;
+
+		virtual bool Load(std::shared_ptr<Settings> settings) = 0;
+
+		virtual void CreateSession(std::shared_ptr<Settings> settings) = 0;
+
+		virtual void Save(std::shared_ptr<IFunction> callback) = 0;
+
+		virtual void Run() = 0;
+		virtual void Stop(bool stopHandlers = true) = 0;
+
+		virtual Ref<TaskController> GetTaskController() = 0;
+		virtual Ref<ExecutionHandler> GetExecutionHandler() = 0;
+
+		virtual std::shared_ptr<Settings> GetSettings() = 0;
+
+		virtual size_t GetHashmapSize() = 0;
+
+		enum class VisitAction
+		{
+			None,
+			DeleteForm,
+		};
+		/// <summary>
+		/// Applies the [visitor] function to all forms in the hashmap
+		/// </summary>
+		/// <param name="visitor">predicate that is applied to all database entries</param>
+		virtual void Visit(std::function<VisitAction(Ref<ISerializable>)> visitor) = 0;
+	};
+
+	class Data : public std::enable_shared_from_this<Data>, public IData
+	{
 	private:
 		/// <summary>
 		/// central hashmap for storing forms
@@ -113,40 +325,6 @@ namespace CommonLib
 
 		LoadSaveAction _loadSave;
 
-		/// <summary>
-		/// creates a new form without registering it
-		/// </summary>
-		/// <typeparam name="T"></typeparam>
-		/// <typeparam name=""></typeparam>
-		/// <returns></returns>
-		template <class T, typename = std::enable_if<std::is_base_of<ISerializable, T>::value>>
-		Ref<T> MakeForm()
-		{
-			if constexpr (requires { T::kFormType; }) {
-				// if theres a static type var we look that up
-				if (_formFactories.contains(T::kFormType)) {
-					return _formFactories.at(T::kFormType)->CreateForm(this)->As<T>();
-				}
-			} else {
-				// otherwise we need to get the type using a temporary object
-				uint64_t type = T().GetType();
-				if (_formFactories.contains(type)) {
-					return _formFactories.at(type)->CreateForm(this)->As<T>();
-				}
-			}
-			// if no factory was registered return empty
-			return nullptr;
-		}
-
-		Ref<ISerializable> MakeForm(uint64_t type)
-		{
-			if (_formFactories.contains(type)) {
-				return _formFactories.at(type)->CreateForm(this);
-			}
-			// if no factory was registered return empty
-			return nullptr;
-		}
-
 		Ref<ISerializable> ReadFormAndRegister(Buffer::ArrayBuffer& buffer);
 
 		/// <summary>
@@ -169,228 +347,71 @@ namespace CommonLib
 
 	public:
 		Data();
-		~Data();
+		virtual ~Data();
 
-		void Init();
+		virtual void Init();
 
 		/// <summary>
 		/// Clear out all forms and memory used
 		/// </summary>
-		void Dispoe();
+		virtual void Dispose();
 		/// <summary>
 		/// Returns a shared pointer to this instance
 		/// </summary>
 		/// <returns></returns>
-		std::shared_ptr<Data> GetShared();
+		virtual std::shared_ptr<IData> GetShared();
 
 		/// <summary>
 		/// sets a callback called whenever a new form is created. It does not fire during save load
 		/// </summary>
 		/// <param name="callback"></param>
-		void SetFormCreateCallback(FormCreateCallback callback);
+		virtual void SetFormCreateCallback(FormCreateCallback callback);
 		/// <summary>
 		/// sets a callback called whenever a form is deleted. It does not fire during load
 		/// </summary>
 		/// <param name="callback"></param>
-		void SetFormDeleteCallback(FormDeleteCallback callback);
+		virtual void SetFormDeleteCallback(FormDeleteCallback callback);
 
 		static Data* GetSingleton();
 
-		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
+		virtual Ref<ISerializable> CreateFormRaw(uint64_t type);
 
-		static void RegisterFunctionFactory(uint64_t functionType, IFunctionFactory* factory);
+		virtual Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer);
 
-		/// <summary>
-		/// Creates a new form and registers it with the storage
-		/// </summary>
-		/// <typeparam name="T">The type of form to be created</typeparam>
-		/// <typeparam name=""></typeparam>
-		/// <returns>a registered form, or nullptr if the form cannot be created</returns>
-		template <class T>
-			requires std::is_base_of_v<ISerializable, T>
-		Ref<T> CreateForm()
-		{
-			auto form = MakeForm<T>();
-			if (!form)
-				return nullptr;
-			FormID formid = 0;
-			{
-				Spinlock guard(_nextFormIDLock);
-				formid = _nextFormID++;
-			}
-			form->SetFormID(formid);
-			{
-				std::unique_lock<std::shared_mutex> guard(_hashmapLock);
-				_hashmap.insert_or_assign(formid, dynamic_pointer_cast<ISerializable>(form));
-			}
-			form->SetChanged();
-			if (_formCreateCallback)
-				_formCreateCallback(form, form->GetType());
-			return form;
-		}
+		virtual bool RegisterFormRaw(Ref<ISerializable> form, bool needsFormID = false);
 
-		Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer);
+		virtual bool DeleteFormRaw(Ref<ISerializable> form, bool queueDeletion = true);
 
-		/// <summary>
-		/// Registers an exsting form with the storage (optionally gives the form a new form id)
-		/// </summary>
-		/// <typeparam name="T">Type of form to be registered</typeparam>
-		/// <typeparam name=""></typeparam>
-		/// <param name="form">The form to be registered</param>
-		/// <param name="needsFormID">Whether the form needs an id before it is registered</param>
-		/// <returns></returns>
-		template <class T>
-			requires std::is_base_of_v<ISerializable, T>
-		bool RegisterForm(Ref<T> form, bool needsFormID = false)
-		{
-			if (form) {
-				if (needsFormID || form->GetFormID() == 0) {
-					FormID formid = 0;
-					{
-						Spinlock guard(_nextFormIDLock);
-						formid = _nextFormID++;
-					}
-					form->SetFormID(formid);
-				}
+		virtual void DeleteQueuedForms();
 
-				std::unique_lock<std::shared_mutex> guard(_hashmapLock);
-				_hashmap.insert_or_assign(form->GetFormID(), dynamic_pointer_cast<ISerializable>(form));
+		virtual Ref<ISerializable> ResolveFormIDRaw(FormID formid);
 
-				return true;
-			}
-			return false;
-		}
+		virtual std::deque<Ref<ISerializable>> GetFormsOfType(uint64_t type);
 
-		template <class T>
-			requires std::is_base_of_v<ISerializable, T>
-		bool DeleteForm(Ref<T> form, bool queueDeletetion = true)
-		{
-			if (form) {
-				if (form->CanDelete()) {
-					// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
-					if (form->WasSaved() == false) {
-						{
-							std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+		virtual std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
 
-							form->SetFlag(ISerializable::SerializableFlags::Deleted);
-							form->Clear();
-							_hashmap.erase(form->GetFormID());
-						}
-						if (_formDeleteCallback)
-							_formDeleteCallback(form->GetFormID(), form->GetType());
+		virtual std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
 
-					} else {
-						form->SetFlag(ISerializable::SerializableFlags::Deleted);
+		virtual bool Load(std::shared_ptr<Settings> settings);
 
-						if (_formDeleteCallback)
-							_formDeleteCallback(form->GetFormID(), form->GetType());
-					}
-					return true;
-				} else {
-					// save that the form should be deleted
-					if (queueDeletetion)
-						_deletequeue.push_back(form);
-					return true;
-				}
-			} else {
-				return false;
-			}
-		}
+		virtual void CreateSession(std::shared_ptr<Settings> settings);
 
-		void DeleteQueuedForms();
+		virtual void Save(std::shared_ptr<IFunction> callback);
 
-		Ref<ISerializable> ResolveFormIDRaw(FormID formid);
+		virtual void Run();
+		virtual void Stop(bool stopHandlers = true);
 
-		template <class T>
-			requires std::is_base_of_v<ISerializable, T>
-		Ref<T> ResolveFormID(FormID formid)
-		{
-			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
-			if (auto itr = _hashmap.find(formid); itr != _hashmap.end()) {
-				if (itr->second)
-				{
-					return itr->second->As<T>();
-				}
-			}
-			return nullptr;
-		}
+		virtual Ref<TaskController> GetTaskController();
+		virtual Ref<ExecutionHandler> GetExecutionHandler();
 
-		template <class T>
-			requires std::is_base_of_v<ISerializable, T> && (std::is_same<ISerializable, T>::value == false)
-		std::deque<Ref<T>> GetFormsOfType()
-		{
-			uint64_t type = 0;
-			if constexpr (requires { T::kFormType; }) {
-				type = T::kFormType;
-			} else
-				type = T().GetType();
-			std::deque<Ref<T>> vec;
-			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
-			for (auto& [_, form] : _hashmap) {
-				if (form->GetType() == type) {
-					if (auto t = form->As<T>(); t) {
-						vec.push_back(t);
-					}
-				}
-			}
-		}
+		virtual std::shared_ptr<Settings> GetSettings();
 
-		template <class T>
-			requires std::is_base_of_v<IFunctionFactory, T>
-		std::shared_ptr<T> CreateFunction()
-		{
-			if constexpr (requires { T::GetTypeStatic(); }) {
-				// if theres a static type var we look that up
-				if (_functionFactories.contains(T::GetTypeStatic())) {
-					return _functionFactories.at(T::GetTypeStatic())->CreateForm(this);
-				}
-			} else {
-				// otherwise we need to get the type using a temporary object
-				uint64_t type = T().GetType();
-				if (_functionFactories.contains(type)) {
-					return _functionFactories.at(type)->CreateForm(this);
-				}
-			}
-			// if no factory was registered return empty
-			return nullptr;
-		}
-		template <class T, class U>
-			requires std::is_base_of_v<IFunctionFactory, T> && std::is_base_of_v<IFunction, U>
-		std::shared_ptr<U> CreateFunction()
-		{
-			return dynamic_pointer_cast<U>(T::GetSingleton()->CreateFunction(this));
-		}
+		virtual size_t GetHashmapSize();
 
-		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
-
-		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
-
-		bool Load(std::shared_ptr<Settings> settings);
-
-		void CreateSession(std::shared_ptr<Settings> settings);
-
-		void Save(std::shared_ptr<IFunction> callback);
-
-		void Run();
-		void Stop(bool stopHandlers = true);
-
-		Ref<TaskController> GetTaskController();
-		Ref<ExecutionHandler> GetExecutionHandler();
-
-		std::shared_ptr<Settings> GetSettings();
-
-		size_t GetHashmapSize();
-
-		
-		enum class VisitAction
-		{
-			None,
-			DeleteForm,
-		};
 		/// <summary>
 		/// Applies the [visitor] function to all forms in the hashmap
 		/// </summary>
 		/// <param name="visitor">predicate that is applied to all database entries</param>
-		void Visit(std::function<VisitAction(Ref<ISerializable>)> visitor);
+		virtual void Visit(std::function<VisitAction(Ref<ISerializable>)> visitor);
 	};
 }

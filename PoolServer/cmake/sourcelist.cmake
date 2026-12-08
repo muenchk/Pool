@@ -5,8 +5,10 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/ServerController.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
+	"${SOURCE_DIR}/../include/ObjectRegistry.h"
 
 	"${SOURCE_DIR}/main.cpp"
+	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
 	"${SOURCE_DIR}/ServerController.cpp"
 	"${SOURCE_DIR}/Settings.cpp"
@@ -19,8 +21,10 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/ServerController.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
+	"${SOURCE_DIR}/../include/ObjectRegistry.h"
 
 	"${SOURCE_DIR}/main.cpp"
+	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
 	"${SOURCE_DIR}/ServerController.cpp"
 	"${SOURCE_DIR}/Settings.cpp"

@@ -66,7 +66,7 @@ namespace CommonLib
 	{
 	public:
 		static ExecInitExecutionsCallbackFunctionFactory* GetSingleton();
-		virtual std::shared_ptr<IFunction> CreateFunction(Data* data);
+		virtual std::shared_ptr<IFunction> CreateFunction(IData* data);
 	};
 
 	class WriteExecutionInputCallback : public IFunction
@@ -100,7 +100,7 @@ namespace CommonLib
 	{
 	public:
 		static WriteExecutionInputCallbackFunctionFactory* GetSingleton();
-		virtual std::shared_ptr<IFunction> CreateFunction(Data* data);
+		virtual std::shared_ptr<IFunction> CreateFunction(IData* data);
 	};
 
 	struct stop_token
@@ -149,7 +149,7 @@ namespace CommonLib
 		/// <summary>
 		/// data
 		/// </summary>
-		std::shared_ptr<Data> _data;
+		std::shared_ptr<IData> _data;
 		/// <summary>
 		/// maximum amount of concurrently active Executions
 		/// </summary>
@@ -490,7 +490,7 @@ namespace CommonLib
 	{
 	public:
 		// Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static ExecutionHandlerFactory* GetSingleton();
 	};

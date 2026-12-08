@@ -26,11 +26,12 @@ namespace ServerN
 	}
 	uint32_t User::GetType()
 	{
-		return FormTypeAdditional::User;
+		return kFormType;
 	}
 	size_t User::Hash()
 	{
-		return size_t();
+		// TODO
+		return 0;
 	}
 	bool User::Authenticate(std::string password)
 	{
@@ -88,5 +89,14 @@ namespace ServerN
 	void User::SetFullName(std::string fullname)
 	{
 		_fullname = fullname;
+	}
+	CommonLib::ISerializable* UserFactory::CreateForm(CommonLib::IData* data)
+	{
+		return new User;
+	}
+	UserFactory* UserFactory::GetSingleton()
+	{
+		static UserFactory factory;
+		return std::addressof(factory);
 	}
 }

@@ -50,7 +50,7 @@ namespace CommonLib
 		_latetasks.push_back(a_task);
 	}
 
-	std::shared_ptr<Data> LoadResolver::GetData()
+	std::shared_ptr<IData> LoadResolver::GetData()
 	{
 		return _data->GetShared();
 	}

@@ -68,7 +68,7 @@ namespace CommonLib
 	{
 	public:
 		// Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static ExecutableFactory* GetSingleton();
 	};

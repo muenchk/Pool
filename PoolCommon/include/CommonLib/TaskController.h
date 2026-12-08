@@ -71,7 +71,7 @@ namespace CommonLib
 		/// <summary>
 		/// shared pointer to data
 		/// </summary>
-		std::shared_ptr<Data> _data;
+		std::shared_ptr<IData> _data;
 
 		/// <summary>
 		/// disables lua support
@@ -443,7 +443,7 @@ namespace CommonLib
 	{
 	public:
 		// Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static TaskControllerFactory* GetSingleton();
 	};

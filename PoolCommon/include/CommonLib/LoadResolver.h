@@ -14,7 +14,7 @@ namespace CommonLib
 	class LoadResolver
 	{
 	public:
-		LoadResolver(Data* data) {
+		LoadResolver(IData* data) {
 			_data = data;
 		}
 
@@ -102,7 +102,7 @@ namespace CommonLib
 		/// Returns a shared pointer to data
 		/// </summary>
 		/// <returns></returns>
-		std::shared_ptr<Data> GetData();
+		std::shared_ptr<IData> GetData();
 
 		bool IsFinalSave();
 		void SetFinalSave(bool final = true);
@@ -132,7 +132,7 @@ namespace CommonLib
 
 	private:
 		std::string _current = "";
-		Data* _data = nullptr;
+		IData* _data = nullptr;
 
 		bool _resetTasks = false;
 		bool _finalSave = false;

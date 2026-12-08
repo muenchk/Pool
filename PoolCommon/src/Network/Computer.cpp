@@ -166,6 +166,11 @@ namespace CommonLib
 			_osType = type;
 		}
 
+		std::vector<Ref<OrganizationalUnit>> Computer::GetUnits()
+		{
+			return std::vector<Ref<OrganizationalUnit>>{ this };
+		}
+
 		size_t Computer::Hash()
 		{
 			size_t hs = std::hash<ComputerType>{}(_computerType);
@@ -178,7 +183,7 @@ namespace CommonLib
 			return hs;
 		}
 
-		ISerializable* ComputerFactory::CreateForm(Data* data)
+		ISerializable* ComputerFactory::CreateForm(IData* data)
 		{
 			return new Computer();
 		}

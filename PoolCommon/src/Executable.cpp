@@ -137,7 +137,7 @@ namespace CommonLib
 		return _type;
 	}
 
-	ISerializable* ExecutableFactory::CreateForm(Data* data)
+	ISerializable* ExecutableFactory::CreateForm(IData* data)
 	{
 		return new Executable();
 	}

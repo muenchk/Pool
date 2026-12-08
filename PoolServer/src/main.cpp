@@ -5,9 +5,12 @@
 #include "server.h"
 #include "ServerController.h"
 #include "Settings.h"
+#include "Objects/User.h"
 
 using namespace ServerN;
 using CertificateManager = CommonLib::Network::CertificateManager;
+
+using Data = CommonLib::Data;
 
 std::vector<std::string> _configPathLocal = {
 	".\\data\\config.json"
@@ -17,6 +20,11 @@ std::vector<std::string> _configPaths = {
 	"C:\\ProgramData\\Pool\\PoolServer\\config.json",
 	"/etc/pool/poolserver/config.json"
 };
+
+void RegisterFactories()
+{
+	Data::RegisterFormFactory(User::kFormType, UserFactory::GetSingleton());
+}
 
 int main(int argc, char** argv)
 {

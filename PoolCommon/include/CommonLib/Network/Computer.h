@@ -1,9 +1,14 @@
 #pragma once 
 
 #include "CommonLib/Serializable.h"
+#include "CommonLib/OrganizationalUnit.h"
+
+#include <set>
 
 namespace CommonLib
 {
+	class ExecutionTask;
+
 	namespace Network
 	{
 		enum class ComputerType
@@ -52,7 +57,7 @@ namespace CommonLib
 				return *((uint32_t*)addr) == *((uint32_t*)other.addr);
 			}
 		};
-		class Computer : public ISerializable
+		class Computer : public OrganizationalUnit
 		{
 
 		private:
@@ -110,13 +115,16 @@ namespace CommonLib
 
 			virtual OSType GetOSType();
 			virtual void SetOSType(OSType type);
+
+			// Inherited via OrganizationalUnit
+			std::vector<Ref<OrganizationalUnit>> GetUnits() override;
 		};
 
 		class ComputerFactory : public ISerializableFactory
 		{
 		public:
 // Inherited via ISerializableFactory
-			ISerializable* CreateForm(Data* data) override;
+			ISerializable* CreateForm(IData* data) override;
 
 			static ComputerFactory* GetSingleton();
 		};

@@ -83,6 +83,12 @@ namespace CommonLib
 			};
 		};
 
+		enum class Elevation
+		{
+			Unprivileged = 1,
+			Privileged = 2,
+		};
+
 		Execution(std::shared_ptr<IFunction> a_callback, uint64_t id);
 		Execution() {}
 		virtual ~Execution();
@@ -159,6 +165,8 @@ namespace CommonLib
 		uint64_t _exitreason = ExitReason::Running;
 
 		int32_t _exitcode = -1;
+
+		Elevation _processElevation = Elevation::Privileged;
 
 		// process stuff
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -323,7 +331,7 @@ namespace CommonLib
 	{
 	public:
 		// Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static ExecutionFactory* GetSingleton();
 	};

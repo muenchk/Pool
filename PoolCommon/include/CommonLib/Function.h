@@ -15,7 +15,7 @@
 namespace CommonLib
 {
 	class LoadResolver;
-	class Data;
+	class IData;
 
 	enum class FunctionType
 	{
@@ -91,6 +91,6 @@ namespace CommonLib
 	class IFunctionFactory
 	{
 	public:
-		virtual std::shared_ptr<IFunction> CreateFunction(Data* data) = 0;
+		virtual std::shared_ptr<IFunction> CreateFunction(IData* data) = 0;
 	};
 }

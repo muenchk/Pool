@@ -12,6 +12,25 @@
 
 namespace CommonLib
 {
+	IData::IData()
+	{
+	}
+	IData::~IData()
+	{
+	}
+
+	void IData::RegisterFormFactory(uint64_t formType, ISerializableFactory* factory)
+	{
+		loginfo("Registered form factory: {}", Utility::GetHex(formType));
+		_formFactories.insert_or_assign(formType, factory);
+	}
+
+	void IData::RegisterFunctionFactory(uint64_t functionType, IFunctionFactory* factory)
+	{
+		loginfo("Registered callback factory: {}", Utility::GetHex(functionType));
+		_functionFactories.insert_or_assign(functionType, factory);
+	}
+
 	Ref<ISerializable> Data::ReadFormAndRegister(Buffer::ArrayBuffer& buffer)
 	{
 		auto form = CreateForm(buffer);
@@ -321,7 +340,7 @@ namespace CommonLib
 	{
 	}
 
-	void Data::Dispoe()
+	void Data::Dispose()
 	{
 		std::unique_lock<std::shared_mutex> guard(_hashmapLock);
 
@@ -345,9 +364,9 @@ namespace CommonLib
 		_hashmap.clear();
 	}
 
-	std::shared_ptr<Data> Data::GetShared()
+	std::shared_ptr<IData> Data::GetShared()
 	{
-		return shared_from_this();
+		return dynamic_pointer_cast<IData>(shared_from_this());
 	}
 
 	void Data::SetFormCreateCallback(FormCreateCallback callback)
@@ -366,16 +385,25 @@ namespace CommonLib
 		return std::addressof(data);
 	}
 
-	void Data::RegisterFormFactory(uint64_t formType, ISerializableFactory* factory)
+	Ref<ISerializable> Data::CreateFormRaw(uint64_t type)
 	{
-		loginfo("Registered form factory: {}", Utility::GetHex(formType));
-		_formFactories.insert_or_assign(formType, factory);
-	}
-
-	void Data::RegisterFunctionFactory(uint64_t functionType, IFunctionFactory* factory)
-	{
-		loginfo("Registered callback factory: {}", Utility::GetHex(functionType));
-		_functionFactories.insert_or_assign(functionType, factory);
+		auto form = MakeForm(type);
+		if (!form)
+			return nullptr;
+		FormID formid = 0;
+		{
+			Spinlock guard(_nextFormIDLock);
+			formid = _nextFormID++;
+		}
+		form->SetFormID(formid);
+		{
+			std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+			_hashmap.insert_or_assign(formid, dynamic_pointer_cast<ISerializable>(form));
+		}
+		form->SetChanged();
+		if (_formCreateCallback)
+			_formCreateCallback(form, form->GetType());
+		return form;
 	}
 
 	Ref<ISerializable> Data::CreateForm(Buffer::ArrayBuffer& buffer)
@@ -402,6 +430,60 @@ namespace CommonLib
 		{
 			logwarn("An error occurred while reading a form: {}", e.what());
 			return nullptr;
+		}
+	}
+
+	bool Data::RegisterFormRaw(Ref<ISerializable> form, bool needsFormID)
+	{
+		if (form) {
+			if (needsFormID || form->GetFormID() == 0) {
+				FormID formid = 0;
+				{
+					Spinlock guard(_nextFormIDLock);
+					formid = _nextFormID++;
+				}
+				form->SetFormID(formid);
+			}
+
+			std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+			_hashmap.insert_or_assign(form->GetFormID(), dynamic_pointer_cast<ISerializable>(form));
+
+			return true;
+		}
+		return false;
+	}
+
+	bool Data::DeleteFormRaw(Ref<ISerializable> form, bool queueDeletion)
+	{
+		if (form) {
+			if (form->CanDelete()) {
+				// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
+				if (form->WasSaved() == false) {
+					{
+						std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+
+						form->SetFlag(ISerializable::SerializableFlags::Deleted);
+						form->Clear();
+						_hashmap.erase(form->GetFormID());
+					}
+					if (_formDeleteCallback)
+						_formDeleteCallback(form->GetFormID(), form->GetType());
+
+				} else {
+					form->SetFlag(ISerializable::SerializableFlags::Deleted);
+
+					if (_formDeleteCallback)
+						_formDeleteCallback(form->GetFormID(), form->GetType());
+				}
+				return true;
+			} else {
+				// save that the form should be deleted
+				if (queueDeletion)
+					_deletequeue.push_back(form);
+				return true;
+			}
+		} else {
+			return false;
 		}
 	}
 
@@ -439,6 +521,18 @@ namespace CommonLib
 			return itr->second;
 		}
 		return nullptr;
+	}
+
+	std::deque<Ref<ISerializable>> Data::GetFormsOfType(uint64_t type)
+	{
+		std::deque<Ref<ISerializable>> vec;
+		std::shared_lock<std::shared_mutex> guard(_hashmapLock);
+		for (auto& [_, form] : _hashmap) {
+			if (form && form->GetType() == type) {
+				vec.push_back(form);
+			}
+		}
+		return vec;
 	}
 
 	std::shared_ptr<IFunction> Data::CreateFunction(uint64_t functionType)
@@ -804,8 +898,8 @@ namespace CommonLib
 	{
 		_settings = settings;
 		
-		_taskController = CreateForm<TaskController>();
-		_executionHandler = CreateForm<ExecutionHandler>();
+		_taskController = IData::CreateForm<TaskController>();
+		_executionHandler = IData::CreateForm<ExecutionHandler>();
 
 
 	}

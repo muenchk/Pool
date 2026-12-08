@@ -722,7 +722,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		return sum;
 	}
 
-	ISerializable* TaskControllerFactory::CreateForm(Data* data)
+	ISerializable* TaskControllerFactory::CreateForm(IData* data)
 	{
 		return new TaskController;
 	}

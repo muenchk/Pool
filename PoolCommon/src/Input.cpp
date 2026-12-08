@@ -294,7 +294,7 @@ namespace CommonLib
 			_list.pop_back();
 	}
 
-	ISerializable* InputSingleFactory::CreateForm(Data* data)
+	ISerializable* InputSingleFactory::CreateForm(IData* data)
 	{
 		return new InputSingle;
 	}
@@ -303,7 +303,7 @@ namespace CommonLib
 		static InputSingleFactory factory;
 		return std::addressof(factory);
 	}
-	ISerializable* InputMultiFactory::CreateForm(Data* data)
+	ISerializable* InputMultiFactory::CreateForm(IData* data)
 	{
 		return new InputMulti;
 	}

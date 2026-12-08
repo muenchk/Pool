@@ -20,7 +20,7 @@ namespace CommonLib
 {
 	class LoadResolver;
 	class ISerializable;
-	class Data;
+	class IData;
 
 	typedef uint64_t FormID;
 
@@ -313,7 +313,7 @@ namespace CommonLib
 	class ISerializableFactory
 	{
 	public:
-		virtual ISerializable* CreateForm(Data* data) = 0;
+		virtual ISerializable* CreateForm(IData* data) = 0;
 	};
 
 	
@@ -581,6 +581,18 @@ namespace CommonLib
 				_serializable.reset();
 			}
 		}
+	};
+
+	template <class T>
+		requires std::is_base_of_v<ISerializable, T>
+	class HandleHolder
+	{
+		Ref<T> _serializable;
+
+		HandleHolder(HandleHolder<T>&) = delete;
+		HandleHolder(HandleHolder<T>&&) = delete;
+		HandleHolder<T>& operator=(const HandleHolder<T>&) = delete;
+		HandleHolder<T>& operator=(const HandleHolder<T>&&) = delete;
 	};
 
 	struct FormType

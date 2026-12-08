@@ -1187,7 +1187,7 @@ namespace CommonLib
 		static ExecInitExecutionsCallbackFunctionFactory factory;
 		return std::addressof(factory);
 	}
-	std::shared_ptr<IFunction> ExecInitExecutionsCallbackFunctionFactory::CreateFunction(Data* data)
+	std::shared_ptr<IFunction> ExecInitExecutionsCallbackFunctionFactory::CreateFunction(IData* data)
 	{
 		auto function = std::make_shared<ExecInitExecutionsCallback>();
 		function->_exechandler = data->GetExecutionHandler();
@@ -1267,12 +1267,12 @@ namespace CommonLib
 		return std::addressof(factory);
 	}
 
-	std::shared_ptr<IFunction> WriteExecutionInputCallbackFunctionFactory::CreateFunction(Data* data)
+	std::shared_ptr<IFunction> WriteExecutionInputCallbackFunctionFactory::CreateFunction(IData* data)
 	{
 		return dynamic_pointer_cast<IFunction>(std::make_shared<WriteExecutionInputCallback>());
 	}
 
-	ISerializable* ExecutionHandlerFactory::CreateForm(Data* data)
+	ISerializable* ExecutionHandlerFactory::CreateForm(IData* data)
 	{
 		return new ExecutionHandler;
 	}

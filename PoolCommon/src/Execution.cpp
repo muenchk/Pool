@@ -680,6 +680,7 @@ namespace CommonLib
 		                        + 1                               // _skipOracle
 		                        + 8                               // formid input
 		                        + 8                               // form id executable
+		                        + 4                               // process elevation
 			;
 
 		auto size = size0x1;
@@ -741,6 +742,7 @@ namespace CommonLib
 		} else {
 			SAVE_WRITE(buffer, FormID, 0);
 		}
+		SAVE_WRITE(buffer, uint32_t, (uint32_t)_processElevation);
 
 		__hash = Hashing::hash(this);
 		return true;
@@ -784,6 +786,7 @@ namespace CommonLib
 
 					_loadData->inputID = buffer.Read<FormID>();
 					_loadData->executableID = buffer.Read<FormID>();
+					_processElevation = (Elevation)buffer.Read<uint32_t>();
 				} catch (std::exception& e) {
 					logcritical("Exception in read method: {}", e.what());
 				}
@@ -883,6 +886,8 @@ namespace CommonLib
 		hs = hs ^ (std::hash<bool>{}(_skipOracle) << 1);
 		// valid
 		hs = hs ^ (std::hash<bool>{}(_valid) << 1);
+		// _processElevation
+		hs = hs ^ (std::hash<Elevation>{}(_processElevation) << 1);
 		return hs;
 	}
 
@@ -938,7 +943,7 @@ namespace CommonLib
 		}
 	}
 
-	ISerializable* ExecutionFactory::CreateForm(Data* data)
+	ISerializable* ExecutionFactory::CreateForm(IData* data)
 	{
 		return new Execution;
 	}

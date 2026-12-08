@@ -129,7 +129,7 @@ namespace CommonLib
 	{
 	public:
 		// Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static InputSingleFactory* GetSingleton();
 	};
@@ -193,7 +193,7 @@ namespace CommonLib
 	{
 	public:	
 // Inherited via ISerializableFactory
-		ISerializable* CreateForm(Data* data) override;
+		ISerializable* CreateForm(IData* data) override;
 
 		static InputMultiFactory* GetSingleton();
 	};
