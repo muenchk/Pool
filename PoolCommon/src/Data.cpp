@@ -487,6 +487,20 @@ namespace CommonLib
 		}
 	}
 
+	bool Data::DeleteFormRaw(FormID formid, bool queueDeletion)
+	{
+		Ref<ISerializable> form = nullptr;
+		{
+			std::shared_lock<std::shared_mutex> guard(_hashmapLock);
+			if (auto itr = _hashmap.find(formid); itr != _hashmap.end()) {
+				form = itr->second;
+			} else {
+				return false;
+			}
+		}
+		return DeleteFormRaw(form);
+	}
+
 	void Data::DeleteQueuedForms()
 	{
 		// tries to delete all forms in the delete queue

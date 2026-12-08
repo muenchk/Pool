@@ -138,6 +138,7 @@ namespace CommonLib
 		}
 
 		virtual bool DeleteFormRaw(Ref<ISerializable>, bool queueDeletion = true) = 0;
+		virtual bool DeleteFormRaw(FormID, bool queueDeletion = true) = 0;
 
 		template <class T>
 			requires std::is_base_of_v<ISerializable, T>
@@ -381,6 +382,7 @@ namespace CommonLib
 		virtual bool RegisterFormRaw(Ref<ISerializable> form, bool needsFormID = false);
 
 		virtual bool DeleteFormRaw(Ref<ISerializable> form, bool queueDeletion = true);
+		virtual bool DeleteFormRaw(FormID formid, bool queueDeletion = true);
 
 		virtual void DeleteQueuedForms();
 
