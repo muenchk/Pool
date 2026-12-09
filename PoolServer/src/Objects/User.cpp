@@ -23,6 +23,12 @@ namespace ServerN
 	}
 	void User::Clear()
 	{
+		if (_passwordHash) {
+			delete _passwordHash;
+			_passwordHash = nullptr;
+		}
+		_name = "";
+		_fullname = "";
 	}
 	uint32_t User::GetType()
 	{
@@ -32,6 +38,22 @@ namespace ServerN
 	{
 		// TODO
 		return 0;
+	}
+	void User::CopyTo(ISerializable* other)
+	{
+		if (other) {
+			ISerializable::CopyTo(other);
+			if (auto user = other->As<User>(); user) {
+				user->_name = _name;
+				user->_fullname = _fullname;
+				if (user->_passwordHash)
+					delete user->_passwordHash;
+				if (_passwordHash)
+					user->_passwordHash = _passwordHash->Clone();
+				else
+					user->_passwordHash = nullptr;
+			}
+		}
 	}
 	bool User::Authenticate(std::string password)
 	{
@@ -68,10 +90,17 @@ namespace ServerN
 	}
 	bool User::ChangePassword(std::string newpassword)
 	{
-		_passwordHash = Cryptography::Hash(_passwordHash->GetType(), newpassword);
-		if (!_passwordHash)
+		auto hash = Cryptography::Hash(_passwordHash->GetType(), newpassword);
+		if (!hash) {
+			delete hash;
 			return false;
-		return true;
+		}
+		else
+		{
+			delete _passwordHash;
+			_passwordHash = hash;
+			return true;
+		}
 	}
 	std::string User::GetName()
 	{
@@ -89,6 +118,11 @@ namespace ServerN
 	void User::SetFullName(std::string fullname)
 	{
 		_fullname = fullname;
+	}
+	User::~User()
+	{
+		if (_passwordHash)
+			delete _passwordHash;
 	}
 	CommonLib::ISerializable* UserFactory::CreateForm(CommonLib::IData* data)
 	{

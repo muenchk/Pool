@@ -538,6 +538,11 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 		return Utility::RandomInt(0, INT32_MAX);
 	}
 
+	void TaskController::CopyTo(ISerializable* other)
+	{
+		throw std::runtime_error("TaskController can not be copied");
+	}
+
 	void TaskController::InitializeEarly(LoadResolver* resolver)
 	{
 		_data = resolver->GetData();

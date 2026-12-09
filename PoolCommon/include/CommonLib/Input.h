@@ -105,6 +105,7 @@ namespace CommonLib
 		virtual void Clear();
 		virtual uint32_t GetType();
 		virtual size_t Hash();
+		virtual void CopyTo(ISerializable* other) override;
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();
@@ -154,6 +155,7 @@ namespace CommonLib
 		virtual void Clear();
 		virtual uint32_t GetType();
 		virtual size_t Hash();
+		virtual void CopyTo(ISerializable* other) override;
 
 		virtual size_t GetSequenceLength();
 		virtual std::string GetNextInput();

@@ -128,6 +128,18 @@ namespace CommonLib
 		return __changed || __flaghash != _flags.Hash() || __hash != Hash();
 	}
 
+	void ISerializable::CopyTo(ISerializable* other)
+	{
+		if (other)
+		{
+			other->_formid = _formid;
+			other->_flags = _flags;
+			other->SetChanged();
+			other->__flaghash = __flaghash;
+			other->__hash = __hash;
+		}
+	}
+
 	bool ISerializable::WasSaved()
 	{
 		return __saved;

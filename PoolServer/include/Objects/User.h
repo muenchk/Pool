@@ -24,6 +24,7 @@ namespace ServerN
 		virtual void Clear() override;
 		virtual uint32_t GetType() override;
 		virtual size_t Hash() override;
+		virtual void CopyTo(ISerializable* other) override;
 
 		bool Authenticate(std::string password);
 		bool ChangePassword(std::string oldpassword, std::string newpassword);
@@ -34,6 +35,8 @@ namespace ServerN
 
 		std::string GetFullName();
 		void SetFullName(std::string fullname);
+
+		virtual ~User();
 	};
 
 	class UserFactory : public CommonLib::ISerializableFactory

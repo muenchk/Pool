@@ -106,6 +106,21 @@ namespace CommonLib
 			return FormType::Computer;
 		}
 
+		void Computer::CopyTo(ISerializable* other)
+		{
+			if (other) {
+				ISerializable::CopyTo(other);
+				if (auto comp = other->As<Computer>(); comp) {
+					comp->_computerType = _computerType;
+					comp->_osType = _osType;
+					comp->_name = _name;
+					comp->_os = _os;
+					comp->_ip = _ip;
+					comp->_mac = _mac;
+				}
+			}
+		}
+
 		std::string Computer::GetName()
 		{
 			return _name;

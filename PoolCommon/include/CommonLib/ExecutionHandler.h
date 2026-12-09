@@ -472,6 +472,7 @@ namespace CommonLib
 		{
 			return FormType::ExecutionHandler;
 		}
+		virtual void CopyTo(ISerializable* other) override;
 		inline static bool _registeredFactories = false;
 		static void RegisterFactories();
 

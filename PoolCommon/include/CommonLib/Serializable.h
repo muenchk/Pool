@@ -180,6 +180,11 @@ namespace CommonLib
 		/// updates the internal hash of the form
 		/// </summary>
 		virtual void UpdateHash();
+		/// <summary>
+		/// copies the form internals to another form
+		/// </summary>
+		/// <param name="other"></param>
+		virtual void CopyTo(ISerializable* other);
 
 		/// <summary>
 		/// Attempts to release as much memory as possible
@@ -232,7 +237,6 @@ namespace CommonLib
 		virtual void SetChanged();
 		virtual void ClearChanged();
 		virtual bool HasChanged();
-
 
 #pragma region Ref Counting
 	public:

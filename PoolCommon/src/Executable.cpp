@@ -96,6 +96,21 @@ namespace CommonLib
 		return hs;
 	}
 
+	void Executable::CopyTo(ISerializable* other)
+	{
+		if (other) {
+			ISerializable::CopyTo(other);
+
+			if (auto exec = other->As<Executable>(); exec) {
+				exec->_alternatives = _alternatives;
+				exec->_exists = _exists;
+				exec->_path = _path;
+				exec->_name = _name;
+				exec->_type = _type;
+			}
+		}
+	}
+
 	Executable::Executable(std::string path)
 	{
 		_alternatives = { path };

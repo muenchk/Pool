@@ -313,6 +313,7 @@ namespace CommonLib
 		void Delete() override;
 		void Clear() override;
 		virtual size_t Hash();
+		virtual void CopyTo(ISerializable* other) override;
 
 		static void RegisterFactories();
 

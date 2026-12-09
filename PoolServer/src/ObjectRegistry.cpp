@@ -83,6 +83,10 @@ namespace ServerN
 			}
 		}
 	}
+	ObjectRegistry::~ObjectRegistry()
+	{
+		EraseAllHandles();
+	}
 	Ref<ISerializable> ObjectRegistry::CreateForm(FormID clientID, uint64_t type)
 	{
 		auto form = _data->CreateFormRaw(type);
@@ -132,5 +136,73 @@ namespace ServerN
 	void ObjectRegistry::EraseHandle(FormID clientID, FormID formid)
 	{
 		RemoveHandle(clientID, formid);
+	}
+	void ObjectRegistry::EraseAllHandles()
+	{
+		Spinlock guard(_registryLock);
+		for (auto& [formid, entry] : _objectClientMap) {
+			delete entry;
+		}
+		_objectClientMap.clear();
+		_objectMap.clear();
+		for (auto& [clientID, set] : _clientObjectMap) {
+			delete set;
+		}
+		_clientObjectMap.clear();
+	}
+	void ObjectRegistry::EraseAllHandles(FormID clientID)
+	{
+		// erase from objectclientmap all form handles held in clientobjectmap[clientid]
+		// then erase the clientobjectmap set
+		Spinlock guard(_registryLock);
+		if (auto itr = _clientObjectMap.find(clientID); itr != _clientObjectMap.end())
+		{
+			if (itr->second)
+				[[likely]] {
+				for (auto id : *itr->second) {
+					if (auto itra = _objectClientMap.find(id); itra != _objectClientMap.end()) {
+						if (itra->second) {
+							itra->second->_clients.erase(id);
+							if (itra->second->_clients.size() == 0) {
+								delete itra->second;
+								_objectClientMap.erase(id);
+								_objectMap.erase(id);
+							}
+						}
+						else
+						{
+							_objectClientMap.erase(id);
+						}
+					}
+				}
+				_clientObjectMap.erase(clientID);
+			} else {
+				_clientObjectMap.erase(clientID);
+			}
+		}
+	}
+	bool ObjectRegistry::UpdateForm(FormID clientID, FormID formid, Buffer::ArrayBuffer& data)
+	{
+		// update a specific form by reading rereading the form from the byte stream
+		// the problem is that we cannot directly use ReadData on the existing form, as that could
+		// result in problems if the reading fails.
+		// As such we need to "test" it first. We create a new form (without registering it) and 
+		// load the form from the byte stream. If successful we copy the data to the original form
+		auto orig_form = _data->ResolveFormIDRaw(formid);
+		if (!orig_form)
+			return false;
+
+		Ref<ISerializable> form = _data->CreateFormOnTheFly(data);
+		if (!form) {
+			return false;
+		}
+
+		try {
+			form->CopyTo(orig_form.get());
+		}
+		catch (std::exception& e) {
+			logcritical("tried to copy uncopyable form: {}", e.what());
+		}
+		return true;
 	}
 }

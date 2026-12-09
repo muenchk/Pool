@@ -24,6 +24,7 @@ namespace CommonLib
 			virtual HashType GetType() = 0;
 			virtual size_t GetLength();
 			virtual unsigned char* GetHash();
+			virtual IHash* Clone() = 0;
 
 			virtual ~IHash();
 
@@ -52,6 +53,9 @@ namespace CommonLib
 			virtual ~SHA256() {}
 
 			friend IHash* ReadHashFromBuffer(Buffer::ArrayBuffer& buffer);
+
+			// Inherited via IHash
+			IHash* Clone() override;
 		};
 
 		class SHA512 : public IHash
@@ -73,6 +77,9 @@ namespace CommonLib
 
 			SHA512();
 			virtual ~SHA512() {}
+
+			// Inherited via IHash
+			IHash* Clone() override;
 		};
 
 		IHash* Hash(HashType type, unsigned char* data, size_t length);

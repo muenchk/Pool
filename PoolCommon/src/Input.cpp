@@ -68,6 +68,18 @@ namespace CommonLib
 		return hs;
 	}
 
+	void InputSingle::CopyTo(ISerializable* other)
+	{
+		if (other)
+		{
+			ISerializable::CopyTo(other);
+			if (auto input = other->As<InputSingle>(); input) {
+				input->_input = _input;
+				input->_returnedInput = _returnedInput;
+			}
+		}
+	}
+
 	size_t InputSingle::GetSequenceLength()
 	{
 		return 1;
@@ -206,6 +218,17 @@ namespace CommonLib
 		for (auto& str : _list)
 			hs = hs ^ (std::hash<std::string>{}(str) << 1);
 		return hs;
+	}
+
+	void InputMulti::CopyTo(ISerializable* other)
+	{
+		if (other) {
+			ISerializable::CopyTo(other);
+			if (auto input = other->As<InputMulti>(); input) {
+				input->_index = _index;
+				input->_list = _list;
+			}
+		}
 	}
 
 	size_t InputMulti::GetSequenceLength()

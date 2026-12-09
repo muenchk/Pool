@@ -433,6 +433,39 @@ namespace CommonLib
 		}
 	}
 
+	Ref<ISerializable> Data::CreateFormOnTheFly(Buffer::ArrayBuffer& buffer)
+	{
+		try {
+			uint64_t type = ISerializable::ReadType(buffer);
+
+			auto form = MakeForm(type);
+			LoadResolver* resolve = new LoadResolver(this);
+
+			if (!form) {
+				logwarn("could not create form of type {}", type);
+				return nullptr;
+			}
+			try {
+				if (!form->ReadData(buffer, resolve))
+					return nullptr;
+			} catch (std::exception& e) {
+				logwarn("An error occurred while reading a form of type: {}, error: {}", type, e.what());
+				return nullptr;
+			}
+			// resolve init stuff
+			uint64_t progress;
+			form->InitializeEarly(resolve);
+			resolve->ResolveEarly(progress);
+			form->InitializeLate(resolve);
+			resolve->ResolveLate(progress);
+			delete resolve;
+			return form;
+		} catch (std::exception& e) {
+			logwarn("An error occurred while reading a form: {}", e.what());
+			return nullptr;
+		}
+	}
+
 	bool Data::RegisterFormRaw(Ref<ISerializable> form, bool needsFormID)
 	{
 		if (form) {

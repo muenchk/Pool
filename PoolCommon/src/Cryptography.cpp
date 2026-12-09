@@ -106,6 +106,12 @@ namespace CommonLib
 			_hash = new unsigned char[SHA256_DIGEST_LENGTH];
 			_length = SHA256_DIGEST_LENGTH;
 		}
+		IHash* SHA256::Clone()
+		{
+			SHA256* sha = new SHA256;
+			memcpy(sha->_hash, _hash, _length);
+			return sha;
+		}
 		SHA512* SHA512::Hash(std::string str)
 		{
 			SHA512* sha = new SHA512();
@@ -179,6 +185,12 @@ namespace CommonLib
 		{
 			_hash = new unsigned char[SHA512_DIGEST_LENGTH];
 			_length = SHA512_DIGEST_LENGTH;
+		}
+		IHash* SHA512::Clone()
+		{
+			SHA512* sha = new SHA512;
+			memcpy(sha->_hash, _hash, _length);
+			return sha;
 		}
 		IHash* Hash(HashType type, char* data, size_t length)
 		{

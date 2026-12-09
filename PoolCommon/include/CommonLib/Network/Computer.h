@@ -86,6 +86,7 @@ namespace CommonLib
 			virtual bool CanDelete();
 			virtual void Clear();
 			virtual uint32_t GetType();
+			virtual void CopyTo(ISerializable* other) override;
 			size_t Hash() override;
 			
 			virtual ~Computer() {}
@@ -96,7 +97,6 @@ namespace CommonLib
 				{
 				};
 			};
-
 
 			virtual std::string GetName() override;
 			virtual void SetName(std::string name);

@@ -120,6 +120,7 @@ namespace CommonLib
 		}
 
 		virtual Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer) = 0;
+		virtual Ref<ISerializable> CreateFormOnTheFly(Buffer::ArrayBuffer& buffer) = 0;
 
 		virtual bool RegisterFormRaw(Ref<ISerializable> form, bool needsFormID = false) = 0;
 		/// <summary>
@@ -378,6 +379,7 @@ namespace CommonLib
 		virtual Ref<ISerializable> CreateFormRaw(uint64_t type);
 
 		virtual Ref<ISerializable> CreateForm(Buffer::ArrayBuffer& buffer);
+		virtual Ref<ISerializable> CreateFormOnTheFly(Buffer::ArrayBuffer& buffer);
 
 		virtual bool RegisterFormRaw(Ref<ISerializable> form, bool needsFormID = false);
 

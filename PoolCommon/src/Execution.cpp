@@ -891,6 +891,37 @@ namespace CommonLib
 		return hs;
 	}
 
+	void Execution::CopyTo(ISerializable* other)
+	{
+		if (other) {
+			ISerializable::CopyTo(other);
+
+			if (auto exec = other->As<Execution>(); exec) {
+				exec->_running = _running;
+				exec->_starttime = _starttime;
+				exec->_endtime = _endtime;
+				exec->_timeouttime = _timeouttime;
+				exec->_lasttime = _lasttime;
+				exec->_reactiontime = _reactiontime;
+				exec->_callback = _callback;
+				exec->_cmdArgs = _cmdArgs;
+				exec->_scriptArgs = _scriptArgs;
+				exec->_input = _input;
+				exec->_executable = _executable;
+				exec->_storeoutput = _storeoutput;
+				exec->_identifier = _identifier;
+				exec->_exitreason = _exitreason;
+				exec->_exitcode = _exitcode;
+				exec->_processElevation = _processElevation;
+				// do not copy stuff belonging to IPC and process info, they only belong on one system
+				exec->_skipOracle = _skipOracle;
+				// do not copy pipeError
+				exec->_valid = _valid;
+				// do no copy pipeinit and avail as pipes should not be copied
+			}
+		}
+	}
+
 	void Execution::FreeMemory()
 	{
 		if (TryLock()) {

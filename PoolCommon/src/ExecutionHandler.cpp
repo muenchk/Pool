@@ -129,6 +129,11 @@ namespace CommonLib
 		_finishexecutions = false;
 	}
 
+	void ExecutionHandler::CopyTo(ISerializable* other)
+	{
+		throw std::runtime_error("ExecutionHandler can not be copied");
+	}
+
 	void ExecutionHandler::RegisterFactories()
 	{
 		if (!_registeredFactories) {

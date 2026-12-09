@@ -48,6 +48,7 @@ namespace CommonLib
 			return FormType::Executable;
 		}
 		virtual size_t Hash();
+		virtual void CopyTo(ISerializable* other) override;
 
 		Executable() {}
 		Executable(std::string path);

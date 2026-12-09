@@ -42,6 +42,8 @@ namespace ServerN
 
 	public:
 
+		virtual ~ObjectRegistry();
+
 		/// <summary>
 		/// Creates a new form and aqcuires a handle for it
 		/// </summary>
@@ -83,6 +85,15 @@ namespace ServerN
 		/// <param name="clientID"></param>
 		/// <param name="formid"></param>
 		void EraseHandle(FormID clientID, FormID formid);
+		/// <summary>
+		/// Erases all handle from the registry
+		/// </summary>
+		void EraseAllHandles();
+		/// <summary>
+		/// erases all handles held by the given client
+		/// </summary>
+		/// <param name="clientID"></param>
+		void EraseAllHandles(FormID clientID);
 
 		/// <summary>
 		/// updates the requested form with data from [data]
@@ -90,6 +101,6 @@ namespace ServerN
 		/// <param name="clientID"></param>
 		/// <param name="formid"></param>
 		/// <param name="data"></param>
-		void UpdateForm(FormID clientID, FormID formid, Buffer::ArrayBuffer& data);
+		bool UpdateForm(FormID clientID, FormID formid, Buffer::ArrayBuffer& data);
 	};
 }

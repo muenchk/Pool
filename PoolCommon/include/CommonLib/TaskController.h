@@ -410,6 +410,7 @@ namespace CommonLib
 		bool WriteData(Buffer::ArrayBuffer& buffer) override;
 		bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver) override;
 		virtual size_t Hash();
+		virtual void CopyTo(ISerializable* other) override;
 
 		/// <summary>
 		/// Early initialiazation pass [is executed once all forms have been loaded
