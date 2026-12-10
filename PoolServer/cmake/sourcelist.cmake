@@ -1,12 +1,14 @@
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")
 
 set(SOURCE_FILES
+	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Definitions.h"
 	"${SOURCE_DIR}/../include/ServerController.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
 	"${SOURCE_DIR}/../include/ObjectRegistry.h"
-
+	
+	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
@@ -17,12 +19,14 @@ set(SOURCE_FILES
 else()
 
 set(SOURCE_FILES
+	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Definitions.h"
 	"${SOURCE_DIR}/../include/ServerController.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
 	"${SOURCE_DIR}/../include/ObjectRegistry.h"
-
+	
+	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
