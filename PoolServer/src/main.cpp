@@ -4,6 +4,7 @@
 
 #include "server.h"
 #include "ServerController.h"
+#include "MessageHandler.h"
 #include "Settings.h"
 #include "Objects/User.h"
 
@@ -26,6 +27,23 @@ void RegisterFactories()
 	Data::RegisterFormFactory(User::kFormType, UserFactory::GetSingleton());
 }
 
+void FormCreated(CommonLib::Ref<CommonLib::ISerializable> ref, uint64_t type)
+{
+	switch (type) {
+	case CommonLib::FormType::Computer:
+		MessageHandler::GetSingleton()->RegisterComputer(ref->As<CommonLib::Network::Computer>());
+		break;
+	}
+}
+void FormDeleted(CommonLib::FormID formid, uint64_t type)
+{
+	switch (type) {
+	case CommonLib::FormType::Computer:
+		MessageHandler::GetSingleton()->UnregisterComputer(formid);
+		break;
+	}
+}
+
 int main(int argc, char** argv)
 {
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
@@ -41,6 +59,13 @@ int main(int argc, char** argv)
 
 	settings->LoadSettings(settingspath);
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	session->SetFormCreateCallback(FormCreated);
+	session->SetFormDeleteCallback(FormDeleted);
+	session->Load(settings);
+	auto computers = session->GetFormsOfType<Computer>();
+	for (auto computer : computers) {
+		MessageHandler::GetSingleton()->RegisterComputer(computer);
+	}
 
 	if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
 		std::cerr << "usage: " << argv[0] << " [--new-token <client-name>]\n";

@@ -4,7 +4,7 @@
 
 namespace ServerN
 {
-	class Settings : public CommonLib::Settings
+	class Settings : public CommonLib::ISettings
 	{
 	public:
 		void LoadSettings(std::filesystem::path jsonpath);

@@ -30,7 +30,7 @@ namespace CommonLib
 			delete _loadData;
 	}
 
-	void ExecutionHandler::Init(std::shared_ptr<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions, std::shared_ptr<Data> data)
+	void ExecutionHandler::Init(std::shared_ptr<ISettings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecutions, std::shared_ptr<Data> data)
 	{
 		loginfo("Init execution handler");
 		_maxConcurrentExecutions = maxConcurrentExecutions > 0 ? maxConcurrentExecutions : 1;

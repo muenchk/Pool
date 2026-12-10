@@ -15,31 +15,33 @@ using CertificateManager = CommonLib::Network::CertificateManager;
 class Client
 {
 public:
-	Client(std::shared_ptr<Channel> channel, std::string id, std::string name, std::string address) : channel_(std::move(channel)), id_(std::move(id)), name_(std::move(name)),
+	Client(std::shared_ptr<Channel> channel, uint64_t id, std::string name, std::string address) : channel_(std::move(channel)), id_(id), name_(std::move(name)),
 																									  address_(std::move(address)) {}
 
-	const std::string& id() const { return id_; }            // SHA-256 fingerprint of its certificate
+	const uint64_t& id() const { return id_; }            // SHA-256 fingerprint of its certificate
 	const std::string& name() const { return name_; }        // CN, assigned by the server at enrollment
 	const std::string& address() const { return address_; }  // ip:port (informational only)
 
 	void send(std::string message) { channel_->send(std::move(message)); }  // thread-safe, queued
 	void disconnect() { channel_->close(); }                                // thread-safe
 
+	tcp::endpoint GetRemoteEndpoint() { return channel_->GetRemoteEndpoint(); }
+
 private:
 	std::shared_ptr<Channel> channel_;
-	std::string id_, name_, address_;
+	uint64_t id_;
+	std::string name_, address_;
 };
 
 class Server
 {
 public:
 	// Called for every application message from an authenticated client.
-	using MessageHandler = std::function<void(std::shared_ptr<Client>, const std::string&)>;
 	using ClientHandler = std::function<void(std::shared_ptr<Client>)>;
 
 	// Builds the TLS context from the files managed by `certs` and binds the port.
 	// Throws on missing/invalid certificates or if the port is unavailable.
-	Server(CertificateManager& certs, uint16_t port, MessageHandler onMessage);
+	Server(CertificateManager& certs, uint16_t port);
 
 	void onConnect(ClientHandler h) { onConnect_ = std::move(h); }
 	void onDisconnect(ClientHandler h) { onDisconnect_ = std::move(h); }
@@ -66,7 +68,6 @@ private:
 	asio::io_context ioc_;
 	std::shared_ptr<asio::ssl::context> ctx_;  // shared with every Channel (keepAlive)
 	tcp::acceptor acceptor_;
-	MessageHandler onMessage_;
 	ClientHandler onConnect_, onDisconnect_;
 	std::set<std::shared_ptr<Client>> clients_;
 	size_t preAuth_ = 0;  // connections still in handshake / enrollment

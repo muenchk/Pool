@@ -1,7 +1,5 @@
 #pragma once
 
-using namespace CommonLib;
-
 namespace ServerN
 {
 	class ObjectRegistry

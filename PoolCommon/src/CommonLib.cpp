@@ -3,7 +3,7 @@
 
 namespace CommonLib
 {
-	std::shared_ptr<Data> InitCommonLib(std::shared_ptr<Settings> settings, std::filesystem::path log_directory)
+	std::shared_ptr<Data> InitCommonLib(std::shared_ptr<ISettings> settings, std::filesystem::path log_directory)
 	{
 		Logging::log_directory = log_directory;
 		Logging::BeginLogging();

@@ -6,7 +6,7 @@
 
 namespace CommonLib
 {
-	class Settings;
+	class ISettings;
 	class TaskController;
 	class Data;
 	class IFunction;
@@ -41,7 +41,7 @@ namespace CommonLib
 		/// returns the settings the current session was started with
 		/// </summary>
 		/// <returns></returns>
-		std::shared_ptr<Settings> GetSettings();
+		std::shared_ptr<ISettings> GetSettings();
 		/// <summary>
 		/// Returns the task controller of the current session
 		/// </summary>

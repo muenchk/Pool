@@ -1,5 +1,7 @@
 #include "CommonLib/Network/Channel.h"
 
+#include "CommonLib/IMessageHandler.h"
+
 
 
 namespace CommonLib
@@ -8,17 +10,17 @@ namespace CommonLib
 	{
 
 		Channel::Channel(tcp::socket socket, asio::ssl::context& ctx, std::chrono::seconds idleTimeout,
-			std::chrono::seconds pingInterval) : stream_(std::move(socket), ctx),
+			std::chrono::seconds pingInterval, IMessageHandler* messageHandler) : stream_(std::move(socket), ctx),
 												 idle_(stream_.get_executor()),
 												 ping_(stream_.get_executor()),
 												 idleTimeout_(idleTimeout),
-												 pingInterval_(pingInterval) {
+												 pingInterval_(pingInterval),
+												 _messageHandler(messageHandler){
 			//_endpoint = socket.remote_endpoint();
 		}
 
-		void Channel::start(MessageCb onMessage, CloseCb onClose)
+		void Channel::start(CloseCb onClose)
 		{
-			onMessage_ = std::move(onMessage);
 			onClose_ = std::move(onClose);
 			armIdle();
 			asio::co_spawn(executor(), readLoop(shared_from_this()), asio::detached);
@@ -112,9 +114,9 @@ namespace CommonLib
 					self->armIdle();  // any traffic proves the peer is alive
 					if (f.type == FrameType::Ping) {
 						self->enqueue(FrameType::Pong, "");
-					} else if (f.type == FrameType::Data && self->onMessage_) {
+					} else if (f.type == FrameType::Data && self->_messageHandler) {
 						try {
-							self->onMessage_(std::move(f.payload));
+							self->_messageHandler->ReceivedMessage(self->_clientID, f.payload, f.size);
 						} catch (const std::exception& e) {
 							logwarn("[{}::{}] message handler threw: {}", self->_endpoint.address().to_string(), self->_endpoint.port(), e.what());
 						}
@@ -126,7 +128,6 @@ namespace CommonLib
 
 			self->closeNow();
 			CloseCb cb = std::move(self->onClose_);
-			self->onMessage_ = nullptr;  // break reference cycles
 			self->onClose_ = nullptr;
 			if (cb) {
 				try {

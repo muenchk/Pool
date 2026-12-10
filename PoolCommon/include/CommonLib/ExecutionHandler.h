@@ -30,7 +30,7 @@
 namespace CommonLib
 {
 	class TaskController;
-	class Settings;
+	class ISettings;
 	class Data;
 	class ExecutionHandler;
 
@@ -141,7 +141,7 @@ namespace CommonLib
 		/// <summary>
 		/// settings of the current session
 		/// </summary>
-		std::shared_ptr<Settings> _settings;
+		std::shared_ptr<ISettings> _settings;
 		/// <summary>
 		/// taskcontroller used to execute callbacks
 		/// </summary>
@@ -337,7 +337,7 @@ namespace CommonLib
 		ExecutionHandler();
 		virtual ~ExecutionHandler();
 
-		void Init(std::shared_ptr<Settings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecution, std::shared_ptr<Data> data);
+		void Init(std::shared_ptr<ISettings> settings, Ref<TaskController> threadpool, int32_t maxConcurrentExecution, std::shared_ptr<Data> data);
 
 		static ExecutionHandler* GetSingleton();
 

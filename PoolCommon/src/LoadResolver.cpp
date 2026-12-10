@@ -13,7 +13,7 @@ namespace CommonLib
 	{
 		_current = str;
 	}
-	std::shared_ptr<Settings> LoadResolver::GetSettings()
+	std::shared_ptr<ISettings> LoadResolver::GetSettings()
 	{
 		return _data->GetSettings();
 	}

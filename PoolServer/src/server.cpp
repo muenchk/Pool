@@ -3,6 +3,8 @@
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
+#include "MessageHandler.h"
+
 using Channel = CommonLib::Network::Channel;
 using CertificateManager = CommonLib::Network::CertificateManager;
 using FrameType = CommonLib::Network::FrameType;
@@ -25,10 +27,10 @@ namespace
 	};
 }  // namespace
 
-Server::Server(CertificateManager& certs, uint16_t port, MessageHandler onMessage) : certs_(certs),
-																			  ctx_(std::make_shared<asio::ssl::context>(asio::ssl::context::tls_server)),
-																			  acceptor_(ioc_, tcp::endpoint(tcp::v4(), port)),
-																			  onMessage_(std::move(onMessage))
+Server::Server(CertificateManager& certs, uint16_t port) : certs_(certs),
+														   ctx_(std::make_shared<asio::ssl::context>(asio::ssl::context::tls_server)),
+														   acceptor_(ioc_, tcp::endpoint(tcp::v4(), port))
+
 {
 	SSL_CTX* h = ctx_->native_handle();
 	SSL_CTX_set_min_proto_version(h, TLS1_3_VERSION);
@@ -101,7 +103,7 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 	auto ep = socket.remote_endpoint(ec);
 	const std::string addr = ec ? "?" : ep.address().to_string() + ":" + std::to_string(ep.port());
 
-	auto ch = std::make_shared<Channel>(std::move(socket), *ctx_, kIdleTimeout, std::chrono::seconds(0));
+	auto ch = std::make_shared<Channel>(std::move(socket), *ctx_, kIdleTimeout, std::chrono::seconds(0), ServerN::MessageHandler::GetSingleton());
 	ch->keepAlive(ctx_);
 	std::shared_ptr<Client> client;
 
@@ -125,13 +127,15 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 		}
 
 		const std::string id = CertificateManager::fingerprint(peer.get());
+		const uint64_t clientID = std::hash<std::string>{}(id);
 		const std::string name = CertificateManager::commonName(peer.get());
 		if (certs_.isRevoked(id)) {
-			loginfo("[server] {}: revoked certificate {} ({}) refused", addr, id, name);
+			loginfo("[server] {}: revoked certificate {} ({}) refused", addr, clientID, name);
 			ch->close();
 			co_return;
 		}
-		client = std::make_shared<Client>(ch, id, name, addr);
+		client = std::make_shared<Client>(ch, clientID, name, addr);
+		ch->SetClientID(clientID);
 	} catch (const std::exception& e) {
 		loginfo("[server] {}: connection rejected: {}", addr, e.what());
 		ch->close();
@@ -142,11 +146,10 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 	clients_.insert(client);
 	std::weak_ptr<Client> weak = client;  // the Channel must not own the Client (no cycle)
 
+	if (onConnect_)
+		onConnect_(client);
+
 	ch->start(
-		[this, weak](std::string msg) {
-			if (auto c = weak.lock())
-				onMessage_(c, msg);  // <-- your handler: (Client&, message)
-		},
 		[this, weak] {
 			if (auto c = weak.lock()) {
 				clients_.erase(c);
@@ -154,9 +157,6 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 					onDisconnect_(c);
 			}
 		});
-
-	if (onConnect_)
-		onConnect_(client);
 }
 
 // Protocol: "ENROLL\n<token>\n<csr pem>"  ->  "OK\n<cert pem>"  or  "ERR\n..."
@@ -167,7 +167,7 @@ asio::awaitable<void> Server::handleEnrollment(Channel& ch, const std::string& a
 	std::string reply;
 	try {
 		const std::string tag = "ENROLL\n";
-		const std::string& msg = req.payload;
+		const std::string msg((char*)req.payload, req.size);
 		if (req.type != FrameType::Data || msg.compare(0, tag.size(), tag) != 0)
 			throw std::runtime_error("unexpected message");
 		const size_t nl = msg.find('\n', tag.size());

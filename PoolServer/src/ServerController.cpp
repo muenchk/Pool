@@ -9,13 +9,7 @@ namespace ServerN
 	void ServerController::OnConnect(std::shared_ptr<Client> client)
 	{
 		loginfo("{}", "[server] '" + client->name() + "' connected from " + client->address() + " (id " +
-						  client->id().substr(0, 16) + "...)");
-	}
-	void ServerController::OnMessage(std::shared_ptr<Client> client, const std::string& message)
-	{
-		loginfo("[server] <{}> {}", client->name(), message);
-		// client.id() / client.name() come from the verified certificate - never from `message`.
-		client->send("ACK: " + message);  // reply to exactly this client
+						  Utility::GetHex(client->id()) + "...)");
 	}
 	ServerController* ServerController::GetSingleton()
 	{
@@ -35,9 +29,7 @@ namespace ServerN
 
 			// 3. Run the server. This handler is called for EVERY message from an authenticated
 			//    client, with an object identifying the client and the message itself.
-			_server = new Server(certs, port, [this](std::shared_ptr<Client> client, const std::string& message) {
-				OnMessage(client, message);
-			});
+			_server = new Server(certs, port);
 
 			_server->onConnect([this](std::shared_ptr<Client> c) {
 				OnConnect(c);

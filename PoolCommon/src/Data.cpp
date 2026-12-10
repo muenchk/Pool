@@ -570,7 +570,7 @@ namespace CommonLib
 		return nullptr;
 	}
 
-	std::deque<Ref<ISerializable>> Data::GetFormsOfType(uint64_t type)
+	std::deque<Ref<ISerializable>> Data::GetFormsOfTypeRaw(uint64_t type)
 	{
 		std::deque<Ref<ISerializable>> vec;
 		std::shared_lock<std::shared_mutex> guard(_hashmapLock);
@@ -602,7 +602,7 @@ namespace CommonLib
 		return ptr;
 	}
 
-	bool Data::Load(std::shared_ptr<Settings> settings)
+	bool Data::Load(std::shared_ptr<ISettings> settings)
 	{
 		StartProfiling;
 		_settings = settings;
@@ -931,7 +931,7 @@ namespace CommonLib
 		return _executionHandler;
 	}
 
-	std::shared_ptr<Settings> Data::GetSettings()
+	std::shared_ptr<ISettings> Data::GetSettings()
 	{
 		return _settings;
 	}
@@ -941,7 +941,7 @@ namespace CommonLib
 		return _hashmap.size();
 	}
 
-	void Data::CreateSession(std::shared_ptr<Settings> settings)
+	void Data::CreateSession(std::shared_ptr<ISettings> settings)
 	{
 		_settings = settings;
 		

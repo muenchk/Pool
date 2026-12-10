@@ -1,37 +1,37 @@
 #include "CommonLib/ExecutionTask.h"
-#include "ExecutionTask.h"
 
 namespace CommonLib
 {
 
 
-	bool ExecutionTask::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
+	bool ExecutionTaskTemplate::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 	{
 		return false;
 	}
 
-	void ExecutionTask::InitializeEarly(LoadResolver* resolver)
+	void ExecutionTaskTemplate::InitializeEarly(LoadResolver* resolver)
 	{
 	}
 
-	void ExecutionTask::InitializeLate(LoadResolver* resolver)
+	void ExecutionTaskTemplate::InitializeLate(LoadResolver* resolver)
 	{
 	}
 
-	void ExecutionTask::Delete()
+	void ExecutionTaskTemplate::Delete()
 	{
 	}
 
-	void ExecutionTask::Clear()
+	void ExecutionTaskTemplate::Clear()
 	{
 	}
 
-	uint32_t ExecutionTask::GetType()
+	uint32_t ExecutionTaskTemplate::GetType()
 	{
 		return 0;
 	}
 
-	size_t ExecutionTask::Hash()
+	size_t ExecutionTaskTemplate::Hash()
 	{
-		return siz
+		return size_t();
+	}
 }

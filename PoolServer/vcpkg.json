@@ -12,6 +12,7 @@
     "boost-bimap",
     "boost-thread",
     "boost-container",
+    "boost-bimap",
     "boost-unordered",
     "boost-asio",
     "boost-throw-exception",
@@ -33,7 +34,7 @@
     "liblzma",
     "stb",
     "openssl",
-     "nlohmann-json"
+    "nlohmann-json"
   ],
   "features": {
     "ui": {

@@ -73,6 +73,9 @@ namespace CommonLib
 			IPAddress _ip;
 			MacAddress _mac;
 
+			uint64_t _identity = 0;
+			uint64_t _oldidentity = 0;
+
 		public:
 			static const uint32_t kFormType = FormType::Computer;
 
@@ -115,6 +118,11 @@ namespace CommonLib
 
 			virtual OSType GetOSType();
 			virtual void SetOSType(OSType type);
+
+			virtual uint64_t GetIdentity();
+			virtual void SetIdentity(int64_t identity);
+
+			virtual uint64_t GetOldIdentity();
 
 			// Inherited via OrganizationalUnit
 			std::vector<Ref<OrganizationalUnit>> GetUnits() override;

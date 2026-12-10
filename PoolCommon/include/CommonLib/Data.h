@@ -162,7 +162,7 @@ namespace CommonLib
 			return nullptr;
 		}
 
-		virtual std::deque<Ref<ISerializable>> GetFormsOfType(uint64_t type) = 0;
+		virtual std::deque<Ref<ISerializable>> GetFormsOfTypeRaw(uint64_t type) = 0;
 
 		template <class T>
 			requires std::is_base_of_v<ISerializable, T> && (std::is_same<ISerializable, T>::value == false)
@@ -173,7 +173,7 @@ namespace CommonLib
 				type = T::kFormType;
 			} else
 				type = T().GetType();
-			auto forms = GetFormsOfType(type);
+			auto forms = GetFormsOfTypeRaw(type);
 			std::deque<Ref<T>> res;
 			res.resize(forms.size());
 			for (int64_t i = 0; i < forms.size(); i++)
@@ -212,9 +212,9 @@ namespace CommonLib
 
 		virtual std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer) = 0;
 
-		virtual bool Load(std::shared_ptr<Settings> settings) = 0;
+		virtual bool Load(std::shared_ptr<ISettings> settings) = 0;
 
-		virtual void CreateSession(std::shared_ptr<Settings> settings) = 0;
+		virtual void CreateSession(std::shared_ptr<ISettings> settings) = 0;
 
 		virtual void Save(std::shared_ptr<IFunction> callback) = 0;
 
@@ -224,7 +224,7 @@ namespace CommonLib
 		virtual Ref<TaskController> GetTaskController() = 0;
 		virtual Ref<ExecutionHandler> GetExecutionHandler() = 0;
 
-		virtual std::shared_ptr<Settings> GetSettings() = 0;
+		virtual std::shared_ptr<ISettings> GetSettings() = 0;
 
 		virtual size_t GetHashmapSize() = 0;
 
@@ -307,7 +307,7 @@ namespace CommonLib
 		/// <summary>
 		/// pointer to the global settings holder for this session
 		/// </summary>
-		std::shared_ptr<Settings> _settings;
+		std::shared_ptr<ISettings> _settings;
 
 		Ref<TaskController> _taskController;
 		Ref<ExecutionHandler> _executionHandler;
@@ -390,15 +390,15 @@ namespace CommonLib
 
 		virtual Ref<ISerializable> ResolveFormIDRaw(FormID formid);
 
-		virtual std::deque<Ref<ISerializable>> GetFormsOfType(uint64_t type);
+		virtual std::deque<Ref<ISerializable>> GetFormsOfTypeRaw(uint64_t type);
 
 		virtual std::shared_ptr<IFunction> CreateFunction(uint64_t functionType);
 
 		virtual std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer);
 
-		virtual bool Load(std::shared_ptr<Settings> settings);
+		virtual bool Load(std::shared_ptr<ISettings> settings);
 
-		virtual void CreateSession(std::shared_ptr<Settings> settings);
+		virtual void CreateSession(std::shared_ptr<ISettings> settings);
 
 		virtual void Save(std::shared_ptr<IFunction> callback);
 
@@ -408,7 +408,7 @@ namespace CommonLib
 		virtual Ref<TaskController> GetTaskController();
 		virtual Ref<ExecutionHandler> GetExecutionHandler();
 
-		virtual std::shared_ptr<Settings> GetSettings();
+		virtual std::shared_ptr<ISettings> GetSettings();
 
 		virtual size_t GetHashmapSize();
 

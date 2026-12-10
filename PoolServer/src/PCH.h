@@ -29,6 +29,7 @@
 #include <boost/smart_ptr.hpp>
 #include <boost/smart_ptr/make_shared.hpp>
 #include <boost/unordered_map.hpp>
+#include <boost/bimap.hpp>
 
 #include <fmt/format.h>
 
@@ -39,6 +40,8 @@ using namespace std::string_literals;
 using namespace std::string_view_literals;
 
 #include "CommonLib/CommonLib.h"
+
+using namespace CommonLib;
 
 #include "CommonLib/Logging.h"
 

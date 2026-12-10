@@ -18,6 +18,8 @@ using error_code = boost::system::error_code;
 
 namespace CommonLib
 {
+	class IMessageHandler;
+
 	namespace Network
 	{
 		constexpr size_t kMaxMessage = 1 << 20;  // 1 MiB per message
@@ -35,7 +37,8 @@ namespace CommonLib
 		struct Frame
 		{
 			FrameType type;
-			std::string payload;
+			unsigned char* payload = nullptr;
+			size_t size = 0;
 		};
 
 		inline std::string encodeFrame(FrameType type, const std::string& payload)
@@ -63,9 +66,9 @@ namespace CommonLib
 				throw std::runtime_error("frame too large");
 			if (hdr[4] > static_cast<uint8_t>(FrameType::Pong))
 				throw std::runtime_error("bad frame type");
-			Frame f{ static_cast<FrameType>(hdr[4]), std::string(len, '\0') };
+			Frame f{ static_cast<FrameType>(hdr[4]), new unsigned char[len], len };
 			if (len > 0)
-				co_await asio::async_read(stream, asio::buffer(f.payload), asio::use_awaitable);
+				co_await asio::async_read(stream, asio::buffer(f.payload, f.size), asio::use_awaitable);
 			co_return f;
 		}
 
@@ -102,13 +105,13 @@ namespace CommonLib
 		{
 		public:
 			using Stream = asio::ssl::stream<tcp::socket>;
-			using MessageCb = std::function<void(std::string)>;
+			using MessageCb = std::function<void(unsigned char* data, size_t size)>;
 			using CloseCb = std::function<void()>;
 
 			// idleTimeout:  drop the connection if no frame at all arrives for this long
 			// pingInterval: send a Ping this often (0 = don't; the peer's pings are still answered)
 			Channel(tcp::socket socket, asio::ssl::context& ctx, std::chrono::seconds idleTimeout,
-				std::chrono::seconds pingInterval);
+				std::chrono::seconds pingInterval, IMessageHandler* messageHandler);
 
 			Stream& stream() { return stream_; }
 			asio::any_io_executor executor() { return stream_.get_executor(); }
@@ -116,7 +119,7 @@ namespace CommonLib
 			// Begin the read loop (call after the TLS handshake, on the io thread).
 			// onMessage is called for every application message, onClose exactly once when the
 			// connection is gone (peer closed, error, timeout or close()).
-			void start(MessageCb onMessage, CloseCb onClose);
+			void start(CloseCb onClose);
 
 			void send(std::string message);  // thread-safe, queued; throws if message > kMaxMessage
 			void close();                    // thread-safe
@@ -124,6 +127,10 @@ namespace CommonLib
 			// Ties the lifetime of an object (e.g. the ssl::context this stream was created from)
 			// to the Channel, so it is guaranteed to outlive the stream.
 			void keepAlive(std::shared_ptr<void> obj) { keep_ = std::move(obj); }
+
+			void SetClientID(uint64_t clientID) { _clientID = clientID; }
+
+			tcp::endpoint GetRemoteEndpoint() { return _endpoint; }
 
 		private:
 			static asio::awaitable<void> readLoop(std::shared_ptr<Channel> self);
@@ -143,8 +150,10 @@ namespace CommonLib
 			std::deque<std::string> outq_;
 			bool writing_ = false;
 			bool closed_ = false;
-			MessageCb onMessage_;
 			CloseCb onClose_;
+
+			IMessageHandler* _messageHandler;
+			uint64_t _clientID = 0;
 
 			tcp::endpoint _endpoint;
 		};

@@ -59,6 +59,14 @@ namespace CommonLib
 				/// server requests system statistics from the client
 				/// </summary>
 				RequestClientStats,
+				/// <summary>
+				/// Execute the IFunction with the given id and data
+				/// </summary>
+				ExecuteFunction,
+				/// <summary>
+				/// Runs the execution with formid X
+				/// </summary>
+				RunProgram,
 			};
 		};
 
@@ -66,22 +74,26 @@ namespace CommonLib
 		{
 			static const uint16_t version = 0x1;
 
-			enum class MessageType : unsigned char
+			enum class MessageType : uint16_t
 			{
+				/// <summary>
+				/// sends a message requesting for an answer
+				/// </summary>
 				Request = 1,
-				Post = 1,
+				/// <summary>
+				/// sends a message "posting" data (unsolicited sending of data)
+				/// </summary>
+				Post = 2,
+				/// <summary>
+				/// responds to an earlier already received message
+				/// </summary>
+				Response = 3,
 			};
 
-			class IRequestParameter 
+			struct IMessage
 			{
-				virtual uint64_t FunctionType() = 0;
-				virtual size_t GetDataSize();
-				virtual bool ReadData(Buffer::ArrayBuffer& buffer);
-				virtual bool WriteData(Buffer::ArrayBuffer& buffer);
-			};
+				MessageType messageType = MessageType::Request;
 
-			class IResponseContent
-			{
 				virtual uint64_t FunctionType() = 0;
 				virtual size_t GetDataSize();
 				virtual bool ReadData(Buffer::ArrayBuffer& buffer);
@@ -97,13 +109,22 @@ namespace CommonLib
 
 			namespace Client
 			{
-				class ClientInfoRequest : public IRequestParameter
+				/// <summary>
+				/// Request info from a client
+				/// </summary>
+				class ClientInfoRequest : public IMessage
 				{
+					ClientInfoRequest() {
+						messageType = MessageType::Request;
+					}
 					// Inherited via IRequestParameter
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientInfo; }
 				};
 
-				class ClientInfoResponse : public IResponseContent
+				/// <summary>
+				/// reponse to client info request
+				/// </summary>
+				class ClientInfoResponse : public IMessage
 				{
 				public:
 					std::string os = "";
@@ -111,6 +132,10 @@ namespace CommonLib
 
 					uint64_t maxmemory = 0;
 
+					ClientInfoResponse()
+					{
+						messageType = MessageType::Response;
+					}
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientInfo; }
 
@@ -118,19 +143,33 @@ namespace CommonLib
 					virtual bool WriteData(Buffer::ArrayBuffer& buffer) override;
 				};
 
-				class ClientStatusRequest : public IRequestParameter
+				/// <summary>
+				/// request client stats
+				/// </summary>
+				class ClientStatsRequest : public IMessage
 				{
+					ClientStatsRequest()
+					{
+						messageType = MessageType::Request;
+					}
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientStats; }
 				};
 
-				class ClientStatusResponse : public IResponseContent
+				/// <summary>
+				/// reponse to client stats request
+				/// </summary>
+				class ClientStatsResponse : public IMessage
 				{
 				public:
 					uint64_t usedMemory = 0;
 					float cpuLoad = 0;
 					float gpuLoad = 0;
 
+					ClientStatsResponse()
+					{
+						messageType = MessageType::Response;
+					}
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientStats; }
 				};
@@ -138,13 +177,28 @@ namespace CommonLib
 
 			namespace Server
 			{
+				/// <summary>
+				/// unsolited psot of client info
+				/// </summary>
 				class ClientInfoPost : public Client::ClientInfoResponse
 				{
+					ClientInfoPost() {
+						messageType = MessageType::Post;
+					}
+
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ServerFunctions::PostClientInfo; }
 				};
-				class ClientStatsPost : public  Client::ClientStatusRequest
+				/// <summary>
+				/// unsolicited post of client stats
+				/// </summary>
+				class ClientStatsPost : public  Client::ClientStatsResponse
 				{
+					ClientStatsPost()
+					{
+						messageType = MessageType::Post;
+					}
+
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ServerFunctions::PostClientStats; }
 
@@ -154,10 +208,15 @@ namespace CommonLib
 
 		void RegisterCommonCommunicationFunctions(std::shared_ptr<IData> data);
 
-		class FuncionRegistry
+		class FunctionRegistry
 		{
 		private:
-			std::unordered_map < uint64_t,
+			static inline std::unordered_map<uint64_t, std::function<Functions::IMessage*()>> _requests;
+			static inline std::unordered_map<uint64_t, std::function<Functions::IMessage*()>> _responses;
+			static inline std::unordered_map<uint64_t, std::function<Functions::IMessage*()>> _posts;
+
+		public:
+			static Functions::IMessage* CreateMessage(Buffer::ArrayBuffer& buffer);
 		};
 	}
 }

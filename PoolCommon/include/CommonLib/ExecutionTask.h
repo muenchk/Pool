@@ -63,7 +63,7 @@ namespace CommonLib
 
 		std::vector<TaskNode*> _nodes;
 
-		std::set<Ref<OrganizationalUnit>> _executeOn;
+		std::set<Ref<Network::OrganizationalUnit>> _executeOn;
 
 	public:
 		// Inherited via ISerializable
@@ -76,7 +76,7 @@ namespace CommonLib
 		virtual size_t Hash() override;
 	};
 
-	class ExecutionTaskTemplate : public ExecutionTaskTemplate
+	class ExecutionTask : public ExecutionTaskTemplate
 	{
 		static const uint32_t version = 0x1;
 	private:

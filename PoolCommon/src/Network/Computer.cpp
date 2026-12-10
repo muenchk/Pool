@@ -33,6 +33,8 @@ namespace CommonLib
 			            + 4                           // os type
 			            + 6 + 8                       // mac address
 			            + 4 + 8                       // ip address
+			            + 8                           // identity
+			            + 8                           // oldidentity
 				;
 			sz += Buffer::_sizeof(_name);
 			sz += Buffer::_sizeof(_os);
@@ -51,6 +53,8 @@ namespace CommonLib
 			SAVE_WRITE_BUFFER(buffer, _mac.addr, 6);
 			SAVE_WRITE(buffer, std::string, _name);
 			SAVE_WRITE(buffer, std::string, _os);
+			SAVE_WRITE(buffer, uint64_t, _oldidentity);
+			SAVE_WRITE(buffer, uint64_t, _identity);
 
 			return true;
 		}
@@ -69,6 +73,8 @@ namespace CommonLib
 					buffer.Read(_mac.addr, 6);
 					_name = buffer.Read<std::string>();
 					_os = buffer.Read<std::string>();
+					_oldidentity = buffer.Read<uint64_t>();
+					_identity = buffer.Read<uint64_t>();
 				}
 				return true;
 			default:
@@ -118,6 +124,7 @@ namespace CommonLib
 					comp->_ip = _ip;
 					comp->_mac = _mac;
 				}
+				other->SetChanged();
 			}
 		}
 
@@ -128,6 +135,7 @@ namespace CommonLib
 
 		void Computer::SetName(std::string name)
 		{
+			SetChanged();
 			_name = name;
 		}
 
@@ -138,6 +146,7 @@ namespace CommonLib
 
 		void Computer::SetIPAddress(IPAddress ip)
 		{
+			SetChanged();
 			_ip = ip;
 		}
 		
@@ -148,6 +157,7 @@ namespace CommonLib
 
 		void Computer::SetMacAddress(MacAddress mac)
 		{
+			SetChanged();
 			_mac = mac;
 		}
 
@@ -158,6 +168,7 @@ namespace CommonLib
 
 		void Computer::SetComputerType(ComputerType type)
 		{
+			SetChanged();
 			_computerType = type;
 		} 
 
@@ -168,6 +179,7 @@ namespace CommonLib
 
 		void Computer::SetOS(std::string os)
 		{
+			SetChanged();
 			_os = os;
 		}
 
@@ -178,7 +190,25 @@ namespace CommonLib
 
 		void Computer::SetOSType(OSType type)
 		{
+			SetChanged();
 			_osType = type;
+		}
+
+		uint64_t Computer::GetIdentity()
+		{
+			return _identity;
+		}
+
+		void Computer::SetIdentity(int64_t identity)
+		{
+			SetChanged();
+			_oldidentity = _identity;
+			_identity = identity;
+		}
+
+		uint64_t Computer::GetOldIdentity()
+		{
+			return _oldidentity;
 		}
 
 		std::vector<Ref<OrganizationalUnit>> Computer::GetUnits()
@@ -194,6 +224,8 @@ namespace CommonLib
 			hs = hs ^ (std::hash<std::string>{}(_os) << 1);
 			hs = hs ^ (std::hash<std::string>{}(_ip.string()) << 1);
 			hs = hs ^ (std::hash<std::string>{}(_mac.string()) << 1);
+			hs = hs ^ (std::hash<uint64_t>{}(_oldidentity) << 1);
+			hs = hs ^ (std::hash<uint64_t>{}(_identity) << 1);
 
 			return hs;
 		}

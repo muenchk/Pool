@@ -76,7 +76,7 @@ namespace CommonLib
 		int32_t _compressionLevel = 0;
 	};
 
-	class Settings
+	class ISettings
 	{
 	private:
 
