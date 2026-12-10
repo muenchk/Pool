@@ -22,6 +22,7 @@
 #include "CommonLib/Network/Channel.h"
 #include "CommonLib/Network/Common.h"
 #include "CommonLib/Network/Computer.h"
+#include "CommonLib/Network/Communication.h"
 
 namespace CommonLib
 {

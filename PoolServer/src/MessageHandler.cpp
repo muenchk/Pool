@@ -5,6 +5,11 @@
 #include "CommonLib/Network/Communication.h"
 #include "Communication.h"
 
+
+#pragma push_macro("SendMessage")
+#undef SendMessage
+
+
 using IPAddress = CommonLib::Network::IPAddress;
 using ArrayBuffer = CommonLib::Buffer::ArrayBuffer;
 
@@ -24,9 +29,15 @@ namespace ServerN
 
 				// IS THERE SOME OTHER INFORMATION IN THIS FRAME?
 
-				auto imessage = CommonLib::Network::FunctionRegistry::CreateMessage(buffer);
-				if (imessage) {
-					communication->HandleMessage(message.clientFormID, imessage);
+				try {
+					auto imessage = CommonLib::Network::FunctionRegistry::CreateMessage(buffer);
+					if (imessage) {
+						communication->HandleMessage(message.clientFormID, imessage);
+					}
+				}
+				catch (std::exception& e) {
+					logwarn("Exception while decoding message: {}", e.what());
+					logwarn("Message causing error: {}", std::string((char*)buffer.GetBuffer().first, buffer.Size()));
 				}
 
 				delete message.data;
@@ -52,10 +63,65 @@ namespace ServerN
 		_queue.push_back(mes);
 		_queueWait.notify_one();
 	}
+	bool MessageHandler::SendMessage(FormID clientFormID, unsigned char* data, size_t size)
+	{
+		// find client
+		std::shared_ptr<Client> client;
+		uint64_t clientID;
+		// get client id
+		{
+			Spinlock guard3(_clientRegistryLock);
+
+			if (auto itr = _clientRegistry.right.find(clientID); itr != _clientRegistry.right.end()) {
+				clientID = itr->second;
+			} else {
+				logwarn("Cannot send message: client not registered");
+				return false;
+			}
+		}
+		// get client
+		{
+			Spinlock guard3(_clientMapLock);
+			if (auto itr = _clientMap.find(clientID); itr != _clientMap.end()) {
+				client = itr->second;
+			} else {
+				logwarn("Cannot send message: client not found");
+				return false;
+			}
+		}
+		// send message
+		client->send(data, size);
+		return true;
+	}
 	MessageHandler* MessageHandler::GetSingleton()
 	{
 		static MessageHandler handler;
 		return std::addressof(handler);
+	}
+	void MessageHandler::StartAsyncHandler()
+	{
+		if (handler != nullptr)
+		{
+			// if the thread is there, then destroy and delete it
+			// if it is joinable and not running it has already finished, but needs to be joined before
+			// it can be destroyed savely
+			handler->request_stop();
+			handler->detach();
+			handler->~jthread();
+			delete handler;
+			handler = nullptr;
+		}
+		handler = new std::jthread(std::bind(&MessageHandler::AsyncHandler, this, std::placeholders::_1));
+	}
+	void MessageHandler::StopAsyncHandler()
+	{
+		if (handler != nullptr) {
+			handler->request_stop();
+			handler->detach();
+			handler->~jthread();
+			delete handler;
+			handler = nullptr;
+		}
 	}
 	void MessageHandler::SetData(std::shared_ptr<IData> data)
 	{
@@ -64,6 +130,7 @@ namespace ServerN
 	void MessageHandler::RegisterClient(std::shared_ptr<Client> client, uint64_t clientID)
 	{
 		bool registered = false;
+		FormID clientFormID = 0;
 		{
 			Spinlock guard(_computersLock);
 			Spinlock guardc(_clientRegistryLock);
@@ -71,6 +138,7 @@ namespace ServerN
 			for (auto& comp : _computers) {
 				if (comp->GetIdentity() == clientID || comp->GetOldIdentity() == clientID) {
 					_clientRegistry.insert({ clientID, comp->GetFormID() });
+					clientFormID = comp->GetFormID();
 					registered = true;
 					break;
 				}
@@ -92,14 +160,32 @@ namespace ServerN
 			ip.addr[3] = bytes[3];
 			comp->SetIPAddress(ip);
 
+			clientFormID = comp->GetFormID();
+
 			Spinlock guard(_clientRegistryLock);
 			_clientRegistry.insert({ clientID, comp->GetFormID() });
 		}
+		if (clientFormID != 0)
+			Communication::GetSingleton()->Registered(clientFormID);
+
+		Spinlock guard3(_clientMapLock);
+		_clientMap.insert_or_assign(clientID, client);
 	}
 	void MessageHandler::UnregisterClient(uint64_t clientID)
 	{
-		Spinlock guard(_clientRegistryLock);
-		_clientRegistry.left.erase(clientID);
+		FormID clientFormID = 0;
+		{
+			Spinlock guard(_clientRegistryLock);
+			if (auto itr = _clientRegistry.left.find(clientID); itr != _clientRegistry.left.end()) {
+				clientFormID = itr->second;
+			} 
+			_clientRegistry.left.erase(clientID);
+		}
+		if (clientFormID != 0)
+			Communication::GetSingleton()->Unregistered(clientFormID);
+
+		Spinlock guard3(_clientMapLock);
+		_clientMap.erase(clientID);
 	}
 	void MessageHandler::RegisterComputer(Ref<Computer> computer)
 	{
@@ -121,3 +207,5 @@ namespace ServerN
 		}
 	}
 }
+
+#pragma pop_macro("SendMessage")

@@ -1,5 +1,7 @@
 #include "Data.h"
 
+#include "CommonLib/LoadResolver.h"
+
 namespace ClientN
 {
 	DataClient::DataClient()
@@ -93,7 +95,7 @@ namespace ClientN
 		// if it doesn't exist makes a request to the server
 		return Ref<ISerializable>();
 	}
-	std::deque<Ref<ISerializable>> DataClient::GetFormsOfType(uint64_t type)
+	std::deque<Ref<ISerializable>> DataClient::GetFormsOfTypeRaw(uint64_t type)
 	{
 		// TODO
 		return std::deque<Ref<ISerializable>>();
@@ -118,12 +120,12 @@ namespace ClientN
 		ptr->ReadData(buffer, _lresolve);
 		return ptr;
 	}
-	bool DataClient::Load(std::shared_ptr<Settings> settings)
+	bool DataClient::Load(std::shared_ptr<ISettings> settings)
 	{
 		// client side has no load functionality
 		return false;
 	}
-	void DataClient::CreateSession(std::shared_ptr<Settings> settings)
+	void DataClient::CreateSession(std::shared_ptr<ISettings> settings)
 	{
 		_settings = settings;
 
@@ -177,7 +179,7 @@ namespace ClientN
 	{
 		return _executionHandler;
 	}
-	std::shared_ptr<Settings> DataClient::GetSettings()
+	std::shared_ptr<ISettings> DataClient::GetSettings()
 	{
 		return _settings;
 	}

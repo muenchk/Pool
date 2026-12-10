@@ -29,6 +29,7 @@
 #include <boost/smart_ptr.hpp>
 #include <boost/smart_ptr/make_shared.hpp>
 #include <boost/unordered_map.hpp>
+#include <boost/unordered/unordered_flat_map.hpp>
 #include <boost/bimap.hpp>
 
 #include <fmt/format.h>

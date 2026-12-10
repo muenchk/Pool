@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include "CommonLib/Serializable.h"
 #include "CommonLib/Function.h"
+#include "CommonLib/Utility.h"
 
 namespace CommonLib
 {
@@ -19,7 +21,7 @@ namespace CommonLib
 				/// <summary>
 				/// client posts system information
 				/// </summary>
-				PostClientInfo,
+				PostClientInfo = 0,
 				/// <summary>
 				/// client posts system statistics
 				/// </summary>
@@ -54,7 +56,7 @@ namespace CommonLib
 				/// <summary>
 				/// server requests system info from the client
 				/// </summary>
-				RequestClientInfo,
+				RequestClientInfo = (uint64_t)1 << 32,
 				/// <summary>
 				/// server requests system statistics from the client
 				/// </summary>
@@ -93,6 +95,7 @@ namespace CommonLib
 			struct IMessage
 			{
 				MessageType messageType = MessageType::Request;
+				uint64_t correspondenceID = 0;
 
 				virtual uint64_t FunctionType() = 0;
 				virtual size_t GetDataSize();
@@ -114,11 +117,16 @@ namespace CommonLib
 				/// </summary>
 				class ClientInfoRequest : public IMessage
 				{
+				public:
 					ClientInfoRequest() {
 						messageType = MessageType::Request;
 					}
 					// Inherited via IRequestParameter
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientInfo; }
+
+					static IMessage* Create() {
+						return new ClientInfoRequest;
+					}
 				};
 
 				/// <summary>
@@ -126,11 +134,12 @@ namespace CommonLib
 				/// </summary>
 				class ClientInfoResponse : public IMessage
 				{
+					static const uint16_t version = 0x1;
 				public:
 					std::string os = "";
 					std::string systemName = "";
 
-					uint64_t maxmemory = 0;
+					Utility::SystemLimits limits;
 
 					ClientInfoResponse()
 					{
@@ -139,8 +148,14 @@ namespace CommonLib
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientInfo; }
 
+					virtual size_t GetDataSize() override;
 					virtual bool ReadData(Buffer::ArrayBuffer& buffer) override;
 					virtual bool WriteData(Buffer::ArrayBuffer& buffer) override;
+
+					static IMessage* Create()
+					{
+						return new ClientInfoResponse;
+					}
 				};
 
 				/// <summary>
@@ -148,12 +163,18 @@ namespace CommonLib
 				/// </summary>
 				class ClientStatsRequest : public IMessage
 				{
+				public:
 					ClientStatsRequest()
 					{
 						messageType = MessageType::Request;
 					}
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientStats; }
+
+					static IMessage* Create()
+					{
+						return new ClientStatsRequest;
+					}
 				};
 
 				/// <summary>
@@ -161,10 +182,11 @@ namespace CommonLib
 				/// </summary>
 				class ClientStatsResponse : public IMessage
 				{
+					static const uint16_t version = 0x1;
 				public:
-					uint64_t usedMemory = 0;
-					float cpuLoad = 0;
-					float gpuLoad = 0;
+					Utility::SystemUsage usage;
+
+					bool couldRetrieveValues = false;
 
 					ClientStatsResponse()
 					{
@@ -172,6 +194,15 @@ namespace CommonLib
 					}
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ClientFunctions::RequestClientStats; }
+
+					virtual size_t GetDataSize() override;
+					virtual bool ReadData(Buffer::ArrayBuffer& buffer) override;
+					virtual bool WriteData(Buffer::ArrayBuffer& buffer) override;
+
+					static IMessage* Create()
+					{
+						return new ClientStatsResponse;
+					}
 				};
 			}
 
@@ -182,18 +213,25 @@ namespace CommonLib
 				/// </summary>
 				class ClientInfoPost : public Client::ClientInfoResponse
 				{
+				public:
 					ClientInfoPost() {
 						messageType = MessageType::Post;
 					}
 
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ServerFunctions::PostClientInfo; }
+
+					static IMessage* Create()
+					{
+						return new ClientInfoPost;
+					}
 				};
 				/// <summary>
 				/// unsolicited post of client stats
 				/// </summary>
 				class ClientStatsPost : public  Client::ClientStatsResponse
 				{
+				public:
 					ClientStatsPost()
 					{
 						messageType = MessageType::Post;
@@ -201,6 +239,11 @@ namespace CommonLib
 
 					// Inherited via IResponseContent
 					virtual uint64_t FunctionType() override { return ServerFunctions::PostClientStats; }
+
+					static IMessage* Create()
+					{
+						return new ClientStatsPost;
+					}
 
 				};
 			}
@@ -217,6 +260,56 @@ namespace CommonLib
 
 		public:
 			static Functions::IMessage* CreateMessage(Buffer::ArrayBuffer& buffer);
+
+			static void RegisterIMessageFactory(Functions::MessageType messageType, uint64_t functionType, std::function<Functions::IMessage*()> create);
+		};
+
+		class ICommunication
+		{
+		protected:
+			enum class CorrespondenceType
+			{
+				None = 0,
+				Callback,
+			};
+
+			struct ICorrespondence
+			{
+				virtual CorrespondenceType GetType() = 0;
+			};
+			struct Correspondence : public ICorrespondence
+			{
+				virtual CorrespondenceType GetType() { return CorrespondenceType::None; }
+			};
+
+			struct CorrespondenceCallback : public ICorrespondence
+			{
+				virtual CorrespondenceType GetType() { return CorrespondenceType::Callback; }
+				std::function<void(Correspondence*)> _func;
+			};
+
+			struct ClientCommInfo
+			{
+			private:
+				std::atomic_flag _nextCorrespondenceIDLock = ATOMIC_FLAG_INIT;
+
+				boost::unordered_flat_map<uint64_t /*correspondence id*/, ICorrespondence* /*callback*/> _correspondenceMap;
+				std::atomic_flag _correspondenceMapLock = ATOMIC_FLAG_INIT;
+
+				FormID _clientID = 0;
+
+				uint64_t _nextCorrespondenceID = 1;
+
+			public:
+				ClientCommInfo(FormID clientID) : _clientID(clientID) {}
+				~ClientCommInfo();
+
+				uint64_t GetCorrespondenceID(ICorrespondence* corr);
+
+				ICorrespondence* GetCorrespondence(uint64_t id);
+
+				void DeleteCorrespondence(uint64_t id);
+			};
 		};
 	}
 }

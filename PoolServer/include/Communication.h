@@ -4,19 +4,60 @@
 
 #include "ObjectRegistry.h"
 
+using IMessage = CommonLib::Network::Functions::IMessage;
+
 namespace ServerN
 {
 	class ObjectRegistry;
-
-	class Communication
+	 
+	class Communication : public Network::ICommunication
 	{
+		struct HandleEraseTimer
+		{
+			FormID clientID = 0;
+			std::chrono::nanoseconds timeLeft = 0ns;
+		};
+
 	private:
 		ObjectRegistry _registry;
 
-	public:
+		std::chrono::nanoseconds _handlePersistTimeOnDisconnect = 60s;
 
+		std::deque<HandleEraseTimer*> _eraseHandleQueue;
+		std::atomic_flag _eraseHandleQueueLock = ATOMIC_FLAG_INIT;
+
+		boost::unordered_flat_map<FormID /*clientID*/, ClientCommInfo*> _clientCommMap;
+		std::atomic_flag _clientCommMapLock = ATOMIC_FLAG_INIT;
+
+		ICorrespondence* EnsureCorrespondence(FormID clientID, uint64_t correspondenceID);
+		uint64_t CreateCorrespondence(FormID clientID, ICorrespondence* corr, bool& error);
+
+	private:
+		// ----------------------------- Message Handlers -----------------------------
+		// ------------ Server side only ------------
+		void Handler_PostClientInfo(FormID clientID, IMessage* message);
+		void Handler_PostClientStats(FormID clientID, IMessage* message);
+
+		// ------------ Client communication ------------
+		void Handler_RequestClientInfo(FormID clientID, IMessage* message);
+		void Handler_RequestClientStats(FormID clientID, IMessage* message);
+		void Handler_ExecuteFunction(FormID clientID, IMessage* message);
+		void Handler_RunProgram(FormID clientID, IMessage* message);
+
+	public:
 		static Communication* GetSingleton();
 
 		void HandleMessage(FormID client, CommonLib::Network::Functions::IMessage* message);
+
+		/// <summary>
+		/// removes all handles held by the given client
+		/// </summary>
+		/// <param name="client"></param>
+		void Unregistered(FormID client);
+		void Registered(FormID client);
+
+		void Update(std::chrono::nanoseconds timePassed);
+
+		bool RequestClientInfo(FormID client);
 	};
 }

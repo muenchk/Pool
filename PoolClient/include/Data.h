@@ -38,7 +38,7 @@ namespace ClientN
 		/// <summary>
 		/// pointer to the global settings holder for this session
 		/// </summary>
-		std::shared_ptr<Settings> _settings;
+		std::shared_ptr<ISettings> _settings;
 
 		Ref<TaskController> _taskController;
 		Ref<ExecutionHandler> _executionHandler;
@@ -59,17 +59,17 @@ namespace ClientN
 		bool DeleteFormRaw(Ref<ISerializable>, bool queueDeletion) override;
 		void DeleteQueuedForms() override;
 		Ref<ISerializable> ResolveFormIDRaw(FormID formid) override;
-		std::deque<Ref<ISerializable>> GetFormsOfType(uint64_t type) override;
+		std::deque<Ref<ISerializable>> GetFormsOfTypeRaw(uint64_t type) override;
 		std::shared_ptr<IFunction> CreateFunction(uint64_t functionType) override;
 		std::shared_ptr<IFunction> CreateFunction(Buffer::ArrayBuffer& buffer) override;
-		bool Load(std::shared_ptr<Settings> settings) override;
-		void CreateSession(std::shared_ptr<Settings> settings) override;
+		bool Load(std::shared_ptr<ISettings> settings) override;
+		void CreateSession(std::shared_ptr<ISettings> settings) override;
 		void Save(std::shared_ptr<IFunction> callback) override;
 		void Run() override;
 		void Stop(bool stopHandlers) override;
 		Ref<TaskController> GetTaskController() override;
 		Ref<ExecutionHandler> GetExecutionHandler() override;
-		std::shared_ptr<Settings> GetSettings() override;
+		std::shared_ptr<ISettings> GetSettings() override;
 		size_t GetHashmapSize() override;
 		void Visit(std::function<VisitAction(Ref<ISerializable>)> visitor) override;
 	};

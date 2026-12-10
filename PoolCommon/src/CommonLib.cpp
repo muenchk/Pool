@@ -22,6 +22,11 @@ namespace CommonLib
 		data->RegisterFormFactory(FormType::Computer, Network::ComputerFactory::GetSingleton());
 
 
+		// register network functions
+		Network::RegisterCommonCommunicationFunctions(data);
+
+
+
 		// ...
 
 

@@ -41,17 +41,49 @@ namespace CommonLib
 			size_t size = 0;
 		};
 
-		inline std::string encodeFrame(FrameType type, const std::string& payload)
+		struct FrameBuffer
 		{
-			const uint32_t n = static_cast<uint32_t>(payload.size());
-			std::string out;
-			out.reserve(5 + payload.size());
-			out.push_back(static_cast<char>((n >> 24) & 0xFF));
-			out.push_back(static_cast<char>((n >> 16) & 0xFF));
-			out.push_back(static_cast<char>((n >> 8) & 0xFF));
-			out.push_back(static_cast<char>(n & 0xFF));
-			out.push_back(static_cast<char>(type));
-			out += payload;
+			unsigned char* buffer = nullptr;
+			size_t size = 0;
+			size_t index = 0;
+
+			void reserve(size_t sz) {
+				buffer = new unsigned char[sz];
+				size = sz;
+			}
+			void push_back(unsigned char byte) {
+				if (index < size) {
+					buffer[index] = byte;
+					index++;
+				}
+			}
+			void push_back(const unsigned char* buf, size_t length)
+			{
+				if (index + length <= size) {
+					memcpy_s(buffer + index, size - index, buf, length);
+					index += length;
+				}
+			}
+
+			~FrameBuffer()
+			{
+				if (buffer != nullptr)
+					delete[] buffer;
+			}
+		};
+
+		inline FrameBuffer* encodeFrame(FrameType type, const unsigned char* buffer, size_t size)
+		{
+			const uint32_t n = static_cast<uint32_t>(size);
+			FrameBuffer* out = new FrameBuffer; 
+			out->reserve(5 + size);
+			out->push_back(static_cast<unsigned char>((n >> 24) & 0xFF));
+			out->push_back(static_cast<unsigned char>((n >> 16) & 0xFF));
+			out->push_back(static_cast<unsigned char>((n >> 8) & 0xFF));
+			out->push_back(static_cast<unsigned char>(n & 0xFF));
+			out->push_back(static_cast<unsigned char>(type));
+			if (buffer != nullptr && size > 0)
+				out->push_back(buffer, size);
 			return out;
 		}
 
@@ -73,10 +105,11 @@ namespace CommonLib
 		}
 
 		template <class Stream>
-		asio::awaitable<void> writeFrame(Stream& stream, FrameType type, const std::string& payload)
+		asio::awaitable<void> writeFrame(Stream& stream, FrameType type, const unsigned char* buffer, size_t size)
 		{
-			const std::string buf = encodeFrame(type, payload);
-			co_await asio::async_write(stream, asio::buffer(buf), asio::use_awaitable);
+			const FrameBuffer* buf = encodeFrame(type, buffer, size);
+			co_await asio::async_write(stream, asio::buffer(buf->buffer, buf->size), asio::use_awaitable);
+			delete buf;
 		}
 
 		// ---------------------------------------------------------------- Deadline
@@ -112,6 +145,7 @@ namespace CommonLib
 			// pingInterval: send a Ping this often (0 = don't; the peer's pings are still answered)
 			Channel(tcp::socket socket, asio::ssl::context& ctx, std::chrono::seconds idleTimeout,
 				std::chrono::seconds pingInterval, IMessageHandler* messageHandler);
+			virtual ~Channel();
 
 			Stream& stream() { return stream_; }
 			asio::any_io_executor executor() { return stream_.get_executor(); }
@@ -121,7 +155,7 @@ namespace CommonLib
 			// connection is gone (peer closed, error, timeout or close()).
 			void start(CloseCb onClose);
 
-			void send(std::string message);  // thread-safe, queued; throws if message > kMaxMessage
+			void send(unsigned char* buffer, size_t size);  // thread-safe, queued; throws if message > kMaxMessage
 			void close();                    // thread-safe
 
 			// Ties the lifetime of an object (e.g. the ssl::context this stream was created from)
@@ -137,7 +171,7 @@ namespace CommonLib
 			static asio::awaitable<void> writeLoop(std::shared_ptr<Channel> self);
 			static asio::awaitable<void> pingLoop(std::shared_ptr<Channel> self);
 
-			void enqueue(FrameType type, std::string payload);
+			void enqueue(FrameType type, unsigned char* buffer, size_t size);
 			void armIdle();
 			void closeNow();  // io thread only
 
@@ -147,7 +181,7 @@ namespace CommonLib
 			asio::steady_timer ping_;
 			std::chrono::seconds idleTimeout_;
 			std::chrono::seconds pingInterval_;
-			std::deque<std::string> outq_;
+			ts_deque<FrameBuffer*> outq_;
 			bool writing_ = false;
 			bool closed_ = false;
 			CloseCb onClose_;

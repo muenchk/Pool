@@ -15,13 +15,17 @@
 
 namespace CommonLib
 {
+	namespace Buffer
+	{
+		class ArrayBuffer;
+	}
+
 	/// <summary>
 	/// Provides generic functions
 	/// </summary>
 	class Utility
 	{
 	public:
-
 #pragma region Comparison
 
 		template <typename T, typename U>
@@ -203,13 +207,12 @@ namespace CommonLib
 		/// Returns the name of the currently executing dll
 		/// </summary>
 		/// <returns></returns>
-		static std::string GetCurrentDLLName() 
+		static std::string GetCurrentDLLName()
 		{
 			std::filesystem::path path = GetCurrentDLLPath();
 			return path.filename().string();
 		}
 
-		
 		static std::string executable_name()
 		{
 #if defined(PLATFORM_POSIX) || defined(__linux__)  //check defines for your setup
@@ -349,7 +352,6 @@ namespace CommonLib
 
 		static std::vector<std::pair<char, int32_t>> GetSymbols(std::string str);
 
-		
 		// From Crashandler
 
 		[[nodiscard]] static auto ConvertToWideString(std::string_view a_in) noexcept
@@ -395,5 +397,105 @@ namespace CommonLib
 		static std::vector<int> ParseIntArray(std::string line);
 
 #pragma endregion
+
+		static std::string GetOSString()
+		{
+#if defined(PLATFORM_POSIX) || defined(__linux__) || defined(unix) || defined(__unix__) || defined(__unix)  //check defines for your setup
+
+			struct utsname info{};
+
+			if (uname(&info) != 0)
+				return "Unknown OS";
+
+			return std::string(info.sysname) + " " + info.release;
+
+#elif defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+
+			using RtlGetVersionFunc = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+
+			RTL_OSVERSIONINFOW version{};
+			version.dwOSVersionInfoSize = sizeof(version);
+
+			HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+
+			auto rtlGetVersion = reinterpret_cast<RtlGetVersionFunc>(
+				GetProcAddress(ntdll, "RtlGetVersion"));
+
+			if (!rtlGetVersion || rtlGetVersion(&version) != 0)
+				return "Unknown Windows version";
+
+			return "Windows " +
+			       std::to_string(version.dwMajorVersion) + "." +
+			       std::to_string(version.dwMinorVersion) +
+			       " (Build " + std::to_string(version.dwBuildNumber) + ")";
+
+#else
+
+			static_assert(false, "unrecognized platform");
+
+#endif
+		}
+		static std::string GetHostName()
+		{
+#if defined(PLATFORM_POSIX) || defined(__linux__) || defined(unix) || defined(__unix__) || defined(__unix)
+
+			char name[256] = {};
+
+			if (gethostname(name, sizeof(name) - 1) != 0)
+				return "Unknown";
+
+			return std::string(name);
+
+#elif defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+
+			char name[MAX_COMPUTERNAME_LENGTH + 1];
+			DWORD size = sizeof(name);
+
+			if (!GetComputerNameA(name, &size))
+				return "Unknown";
+
+			return std::string(name);
+
+#endif
+		}
+
+		struct SystemLimits
+		{
+		private:
+			static const uint16_t version = 0x1;
+		public:
+			std::string osname;
+			std::string systemName;
+
+			uint64_t totalPhysicalMemory = 0;
+			uint64_t totalVirtualMemory = 0;
+
+			uint32_t logicalCores = 0;
+			uint64_t pageSize = 0;
+
+			uint64_t totalGpuMemory = 0;
+			std::string gpuName;
+			bool gpuAvailable = false;
+
+			// class contains string
+			size_t GetDataSize();
+			bool ReadData(Buffer::ArrayBuffer& buffer);
+			bool WriteData(Buffer::ArrayBuffer& buffer);
+		};
+		struct SystemUsage
+		{
+			uint64_t usedPhysicalMemory = 0;
+			uint64_t availablePhysicalMemory = 0;
+
+			uint64_t usedVirtualMemory = 0;
+			uint64_t availableVirtualMemory = 0;
+
+			double cpuLoad = -1.0;
+			double gpuLoad = -1.0;
+
+			double gpuMemoryLoad = -1.0;
+		};
+		static bool GetSystemLimits(SystemLimits& stats);
+		static bool GetSystemUsage(SystemUsage& stats);
 	};
 }

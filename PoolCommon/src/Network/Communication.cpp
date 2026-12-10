@@ -2,6 +2,9 @@
 #include "CommonLib/Data.h"
 #include "CommonLib/Utility.h"
 
+#define RegisterFunction(object) \
+	FunctionRegistry::RegisterIMessageFactory(object{}.messageType, object{}.FunctionType(), object::Create);
+
 namespace CommonLib
 {
 	namespace Network
@@ -9,6 +12,16 @@ namespace CommonLib
 		void RegisterCommonCommunicationFunctions(std::shared_ptr<IData> data)
 		{
 			//data->RegisterFunctionFactory(...);
+
+			// Client 
+			RegisterFunction(Functions::Client::ClientInfoRequest);
+			RegisterFunction(Functions::Client::ClientInfoResponse);
+			RegisterFunction(Functions::Client::ClientStatsRequest);
+			RegisterFunction(Functions::Client::ClientStatsResponse);
+			
+			// Server
+			RegisterFunction(Functions::Server::ClientInfoPost);
+			RegisterFunction(Functions::Server::ClientStatsPost);
 		}
 
 
@@ -18,7 +31,8 @@ namespace CommonLib
 			{
 				return 4    // version
 				       + 8  // function type
-				       + 1  // message type (request vs. post)
+				       + 2  // message type (request vs. post)
+				       + 8  // correspondence id
 					;
 			}
 			bool IMessage::ReadData(Buffer::ArrayBuffer& buffer)
@@ -27,6 +41,7 @@ namespace CommonLib
 				switch (vers)
 				{
 				case 0x1:
+					correspondenceID = buffer.Read<uint64_t>();
 					return true;
 				default:
 					return false;
@@ -37,8 +52,89 @@ namespace CommonLib
 				SAVE_WRITE(buffer, uint64_t, FunctionType());
 				SAVE_WRITE(buffer, uint16_t, (uint16_t)messageType);
 				SAVE_WRITE(buffer, uint16_t, version);
+				SAVE_WRITE(buffer, uint64_t, correspondenceID);
 
 				return true;
+			}
+
+			namespace Client
+			{
+
+				size_t ClientInfoResponse::GetDataSize()
+				{
+					return IMessage::GetDataSize()        // base size
+					       + 2                            // version
+					       + Buffer::_sizeof(os)          // os
+					       + Buffer::_sizeof(systemName)  // systemName
+					       + limits.GetDataSize() // system limits
+						;
+				}
+
+				bool ClientInfoResponse::ReadData(Buffer::ArrayBuffer& buffer)
+				{
+					IMessage::ReadData(buffer);
+
+					uint16_t vers = buffer.Read<uint16_t>();
+					switch (vers) {
+					case 0x1:
+						os = buffer.Read<std::string>();
+						systemName = buffer.Read<std::string>();
+						limits.ReadData(buffer);
+						return true;
+					default:
+						return false;
+					}
+				}
+
+				bool ClientInfoResponse::WriteData(Buffer::ArrayBuffer& buffer)
+				{
+					SAVE_WRITE_EXPR(IMessage::WriteData(buffer));
+					SAVE_WRITE(buffer, uint16_t, version);
+					SAVE_WRITE(buffer, std::string, os);
+					SAVE_WRITE(buffer, std::string, systemName);
+					SAVE_WRITE_EXPR(limits.WriteData(buffer));
+					return true;
+				}
+
+				size_t ClientStatsResponse::GetDataSize()
+				{
+					// ensure that we fail here if we inadvertandly changed the class without making changes here
+					static_assert(sizeof(Utility::SystemUsage) == 56);
+					return IMessage::GetDataSize()         // base size
+					       + 8                             // usedMemory
+					       + 4                             // cpuLoad
+					       + 4                             // gpuLoad
+					       + sizeof(Utility::SystemUsage)  // system usage
+						;
+				}
+
+				bool ClientStatsResponse::ReadData(Buffer::ArrayBuffer& buffer)
+				{
+					IMessage::ReadData(buffer);
+
+					uint16_t vers = buffer.Read<uint16_t>();
+					switch (vers) {
+					case 0x1:
+						usage = buffer.Read<Utility::SystemUsage>();
+						return true;
+					default:
+						return false;
+					}
+				}
+
+				bool ClientStatsResponse::WriteData(Buffer::ArrayBuffer& buffer)
+				{
+					SAVE_WRITE_EXPR(IMessage::WriteData(buffer));
+					SAVE_WRITE(buffer, uint16_t, version);
+					SAVE_WRITE(buffer, Utility::SystemUsage, usage);
+					return true;
+				}
+
+			}
+
+			namespace Server
+			{
+
 			}
 		}
 		Functions::IMessage* FunctionRegistry::CreateMessage(Buffer::ArrayBuffer& buffer)
@@ -46,38 +142,103 @@ namespace CommonLib
 			uint64_t functiontype = buffer.Read<uint64_t>();
 			Functions::MessageType messagetype = (Functions::MessageType)buffer.Read<uint16_t>();
 
+			Functions::IMessage* func = nullptr;
 			switch (messagetype) {
 			case Functions::MessageType::Post:
 				if (auto itr = _posts.find(functiontype); itr != _posts.end())
 				{
-					auto func = itr->second();
+					func = itr->second();
 					func->ReadData(buffer);
 					return func;
 				} else {
 					logwarn("Trying to create IMessage for POST message and unknown function type: {}", Utility::GetHex(functiontype));
+					if (func)
+						delete func;
 					return nullptr;
 				}
 				break;
 			case Functions::MessageType::Request:
 				if (auto itr = _requests.find(functiontype); itr != _requests.end()) {
-					auto func = itr->second();
+					func = itr->second();
 					func->ReadData(buffer);
 					return func;
 				} else {
 					logwarn("Trying to create IMessage for REQUEST message and unknown function type: {}", Utility::GetHex(functiontype));
+					if (func)
+						delete func;
 					return nullptr;
 				}
 				break;
 			case Functions::MessageType::Response:
 				if (auto itr = _responses.find(functiontype); itr != _responses.end()) {
-					auto func = itr->second();
+					func = itr->second();
 					func->ReadData(buffer);
 					return func;
 				} else {
 					logwarn("Trying to create IMessage for RESPONSE message and unknown function type: {}", Utility::GetHex(functiontype));
+					if (func)
+						delete func;
 					return nullptr;
 				}
 				break;
+			default:
+				logwarn("Trying to create IMessage of unknown message type");
+				return nullptr;
+			}
+		}
+		void FunctionRegistry::RegisterIMessageFactory(Functions::MessageType messageType, uint64_t functionType, std::function<Functions::IMessage*()> create)
+		{
+			switch (messageType) {
+			case Functions::MessageType::Post:
+				_posts.insert_or_assign(functionType, create);
+				break;
+			case Functions::MessageType::Request:
+				_requests.insert_or_assign(functionType, create);
+				break;
+			case Functions::MessageType::Response:
+				_responses.insert_or_assign(functionType, create);
+				break;
+			}
+		}
+		ICommunication::ClientCommInfo::~ClientCommInfo()
+		{
+			for (auto& [id, corr] : _correspondenceMap) {
+				delete corr;
+			}
+			_correspondenceMap.clear();
+		}
+		uint64_t ICommunication::ClientCommInfo::GetCorrespondenceID(ICorrespondence* corr)
+		{
+			uint64_t id = 0;
+			{
+				Spinlock guard(_nextCorrespondenceIDLock);
+				id = _nextCorrespondenceID++;
+			}
+			if (corr != nullptr) {
+				Spinlock guard(_correspondenceMapLock);
+				if (auto itr = _correspondenceMap.find(id); itr != _correspondenceMap.end()) {
+					delete itr->second;
+					logcritical("Reused Correspondence id for client {}", Utility::GetHex(_clientID));
+				}
+				_correspondenceMap.insert_or_assign(id, corr);
+			}
+			return 0;
+		}
+		ICommunication::ICorrespondence* ICommunication::ClientCommInfo::GetCorrespondence(uint64_t id)
+		{
+			Spinlock guard(_correspondenceMapLock);
+			if (auto itr = _correspondenceMap.find(id); itr != _correspondenceMap.end()) {
+				return itr->second;
+			} else {
+				return nullptr;
+			}
+		}
+		void ICommunication::ClientCommInfo::DeleteCorrespondence(uint64_t id)
+		{
+			Spinlock guard(_correspondenceMapLock);
+			if (auto itr = _correspondenceMap.find(id); itr != _correspondenceMap.end()) {
+				delete itr->second;
+				_correspondenceMap.erase(itr);
 			}
 		}
 	}

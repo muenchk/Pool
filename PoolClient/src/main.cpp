@@ -3,12 +3,16 @@
 #include <iostream>
 
 #include "client.h"
+#include "MessageHandler.h"
+#include "Communication.h"
+
+using namespace ClientN;
 
 using CertificateManager = CommonLib::Network::CertificateManager;
 
 int main(int argc, char** argv)
 {
-	std::shared_ptr<CommonLib::Settings> settings = std::make_shared<CommonLib::Settings>();
+	std::shared_ptr<CommonLib::ISettings> settings = std::make_shared<CommonLib::ISettings>();
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
 
 	if (argc < 4) {
@@ -31,9 +35,7 @@ int main(int argc, char** argv)
 		certs.ensureClientKey();
 
 		// This handler is called for EVERY message the server sends us.
-		ClientConnection conn(certs, host, port, [](const std::string& message) {
-			loginfo("[client] server says: {}",message);
-		});
+		auto conn = std::make_shared<ClientConnection>(certs, host, port);
 
 		// 3. Certificate: reuse if valid, otherwise enroll with the one-time token.
 		if (!certs.hasValidClientCert()) {
@@ -42,36 +44,45 @@ int main(int argc, char** argv)
 				return 1;
 			}
 			loginfo("[client] enrolling...");
-			conn.enroll(argv[4]);
+			conn->enroll(argv[4]);
 			loginfo("[client] enrollment successful, certificate stored");
 		}
 
 		// 4. Application traffic: say hello on every (re)connect, then report status every 10 s.
-		conn.onConnect([&conn] { conn.send("hello"); });
+		conn->onConnect([&conn] { Communication::GetSingleton()->PostClientInfo(); });
 
 		int counter = 0;
-		asio::steady_timer ticker(conn.io());
+		asio::steady_timer ticker(conn->io());
 		std::function<void()> tick = [&] {
 			ticker.expires_after(std::chrono::seconds(10));
 			ticker.async_wait([&](const error_code& ec) {
 				if (ec)
 					return;  // cancelled on shutdown
-				conn.send("status #" + std::to_string(++counter));
+				//std::string dat = "status #" + std::to_string(++counter);
+				//std::cout << "Sending: \"" << dat << "\"\n";
+				//conn->send((unsigned char*)dat.data(), dat.size());
+				//tick();
+				Communication::GetSingleton()->PostClientStats();
 				tick();
 			});
 		};
 		tick();
 
-		asio::signal_set signals(conn.io(), SIGINT, SIGTERM);
+		asio::signal_set signals(conn->io(), SIGINT, SIGTERM);
 		signals.async_wait([&](const error_code&, int) {
 			ticker.cancel();
-			conn.stop();
+			conn->stop();
 		});
 
+		MessageHandler::GetSingleton()->SetClientConnection(conn);
+		MessageHandler::GetSingleton()->StartAsyncHandler();
+
 		// 5. Connect with mutual TLS; reconnects automatically whenever the link drops.
-		conn.run();
+		conn->run();
 	} catch (const std::exception& e) {
 		logcritical("fatal: {}", e.what());
+		MessageHandler::GetSingleton()->StopAsyncHandler();
 		return 1;
 	}
+	MessageHandler::GetSingleton()->StopAsyncHandler();
 }

@@ -11,10 +11,7 @@ using Channel = CommonLib::Network::Channel;
 class ClientConnection
 {
 public:
-	// Called for every application message received from the server.
-	using MessageHandler = std::function<void(const std::string&)>;
-
-	ClientConnection(CertificateManager& certs, std::string host, uint16_t port, MessageHandler onMessage);
+	ClientConnection(CertificateManager& certs, std::string host, uint16_t port);
 
 	// Optional notifications (invoked on the io thread).
 	void onConnect(std::function<void()> h) { onConnect_ = std::move(h); }
@@ -31,7 +28,7 @@ public:
 	void stop();  // thread-safe
 
 	// Thread-safe. Queued for the current connection; dropped (and logged) if not connected.
-	void send(std::string message);
+	void send(unsigned char* buffer, size_t size);
 
 	asio::io_context& io() { return ioc_; }
 
@@ -46,11 +43,10 @@ private:
 	uint16_t port_;
 	asio::io_context ioc_;
 	asio::steady_timer retry_;
-	MessageHandler onMessage_;
 	std::function<void()> onConnect_, onDisconnect_;
 
 	// io thread only:
-	std::shared_ptr<Channel> channel_;     // established connection (send() target)
+	std::atomic<std::shared_ptr<Channel>> channel_;     // established connection (send() target)
 	std::shared_ptr<Channel> connecting_;  // connection being set up (so stop() can abort it)
 	bool stopping_ = false;
 };

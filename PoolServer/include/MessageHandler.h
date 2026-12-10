@@ -7,6 +7,10 @@ using Computer = CommonLib::Network::Computer;
 
 class Client;
 
+#pragma push_macro("SendMessage")
+#undef SendMessage
+
+
 namespace ServerN
 {
 
@@ -34,13 +38,21 @@ namespace ServerN
 		boost::bimap<uint64_t, FormID> _clientRegistry;
 		std::atomic_flag _clientRegistryLock = ATOMIC_FLAG_INIT;
 
+		boost::unordered_flat_map<uint64_t, std::shared_ptr<Client>> _clientMap;
+		std::atomic_flag _clientMapLock = ATOMIC_FLAG_INIT;
+
 		void AsyncHandler(std::stop_token stop);
 
 	public:
 		// Inherited via IMessageHandler
 		virtual void ReceivedMessage(uint64_t clientID, unsigned char* data, size_t size);
 
+		virtual bool SendMessage(FormID clientFormID, unsigned char* data, size_t size);
+
 		static MessageHandler* GetSingleton();
+
+		void StartAsyncHandler();
+		void StopAsyncHandler();
 
 		void SetData(std::shared_ptr<IData> data);
 
@@ -53,3 +65,5 @@ namespace ServerN
 		void UnregisterComputer(FormID computer);
 	};
 }
+
+#pragma pop_macro("SendMessage")

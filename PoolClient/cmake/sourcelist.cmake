@@ -2,21 +2,29 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 
 set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/client.h"
+	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Data.h"
+	"${SOURCE_DIR}/../include/MessageHandler.h"
 
 	"${SOURCE_DIR}/client.cpp"
+	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/main.cpp"
+	"${SOURCE_DIR}/MessageHandler.cpp"
 )
 else()
 
 set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/client.h"
+	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Data.h"
+	"${SOURCE_DIR}/../include/MessageHandler.h"
 
 	"${SOURCE_DIR}/client.cpp"
+	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/main.cpp"
+	"${SOURCE_DIR}/MessageHandler.cpp"
 )
 
 endif()

@@ -22,7 +22,7 @@ public:
 	const std::string& name() const { return name_; }        // CN, assigned by the server at enrollment
 	const std::string& address() const { return address_; }  // ip:port (informational only)
 
-	void send(std::string message) { channel_->send(std::move(message)); }  // thread-safe, queued
+	void send(unsigned char* buffer, size_t size) { channel_->send(buffer, size); }  // thread-safe, queued
 	void disconnect() { channel_->close(); }                                // thread-safe
 
 	tcp::endpoint GetRemoteEndpoint() { return channel_->GetRemoteEndpoint(); }

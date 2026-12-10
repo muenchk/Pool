@@ -19,6 +19,15 @@ namespace CommonLib
 			//_endpoint = socket.remote_endpoint();
 		}
 
+		Channel::~Channel()
+		{
+			while (outq_.empty() == false) {
+				auto frame = outq_.get_pop_front();
+				if (frame.has_value())
+					delete frame.value();
+			}
+		}
+
 		void Channel::start(CloseCb onClose)
 		{
 			onClose_ = std::move(onClose);
@@ -28,11 +37,11 @@ namespace CommonLib
 				asio::co_spawn(executor(), pingLoop(shared_from_this()), asio::detached);
 		}
 
-		void Channel::send(std::string message)
+		void Channel::send(unsigned char* buffer, size_t size)
 		{
-			if (message.size() > kMaxMessage)
+			if (size > kMaxMessage)
 				throw std::length_error("message too large");
-			enqueue(FrameType::Data, std::move(message));
+			enqueue(FrameType::Data, buffer, size);
 		}
 
 		void Channel::close()
@@ -65,9 +74,9 @@ namespace CommonLib
 		}
 
 		// Frames are encoded on the caller's thread, then handed to the io thread.
-		void Channel::enqueue(FrameType type, std::string payload)
+		void Channel::enqueue(FrameType type, unsigned char* buffer, size_t size)
 		{
-			asio::post(executor(), [self = shared_from_this(), frame = encodeFrame(type, payload)]() mutable {
+			asio::post(executor(), [self = shared_from_this(), frame = encodeFrame(type, buffer, size)]() mutable {
 				if (self->closed_)
 					return;
 				self->outq_.push_back(std::move(frame));
@@ -81,11 +90,12 @@ namespace CommonLib
 		asio::awaitable<void> Channel::writeLoop(std::shared_ptr<Channel> self)
 		{
 			while (!self->outq_.empty() && !self->closed_) {
-				std::string frame = std::move(self->outq_.front());
+				FrameBuffer* frame = self->outq_.front();
 				self->outq_.pop_front();
 				error_code ec;
-				co_await asio::async_write(self->stream_, asio::buffer(frame),
+				co_await asio::async_write(self->stream_, asio::buffer(frame->buffer, frame->size),
 					asio::redirect_error(asio::use_awaitable, ec));
+				delete frame;
 				if (ec) {
 					self->closeNow();
 					break;
@@ -102,7 +112,7 @@ namespace CommonLib
 				co_await self->ping_.async_wait(asio::redirect_error(asio::use_awaitable, ec));
 				if (ec || self->closed_)
 					break;
-				self->enqueue(FrameType::Ping, "");
+				self->enqueue(FrameType::Ping, nullptr, 0);
 			}
 		}
 
@@ -113,7 +123,7 @@ namespace CommonLib
 					Frame f = co_await readFrame(self->stream_, kMaxMessage);
 					self->armIdle();  // any traffic proves the peer is alive
 					if (f.type == FrameType::Ping) {
-						self->enqueue(FrameType::Pong, "");
+						self->enqueue(FrameType::Pong, nullptr, 0);
 					} else if (f.type == FrameType::Data && self->_messageHandler) {
 						try {
 							self->_messageHandler->ReceivedMessage(self->_clientID, f.payload, f.size);

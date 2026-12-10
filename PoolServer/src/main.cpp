@@ -63,6 +63,7 @@ int main(int argc, char** argv)
 	session->SetFormDeleteCallback(FormDeleted);
 	session->Load(settings);
 	auto computers = session->GetFormsOfType<Computer>();
+	MessageHandler::GetSingleton()->SetData(session);
 	for (auto computer : computers) {
 		MessageHandler::GetSingleton()->RegisterComputer(computer);
 	}
@@ -71,22 +72,25 @@ int main(int argc, char** argv)
 		std::cerr << "usage: " << argv[0] << " [--new-token <client-name>]\n";
 		return 1;
 	}
-	if (argc >= 5 && std::string(argv[3]) == "--new-token") {
-		CertificateManager certs(argv[1]);
-		const uint16_t port = static_cast<uint16_t>(std::stoi(argv[2]));
+	std::cout << argc << "\n";
+	if (argc >= 3 && std::string(argv[1]) == "--new-token") {
+		CertificateManager certs(settings->GetCertificatePath());
+		const uint16_t port = settings->GetPort();
 
 		// 1. Certificate bootstrap: CA and server certificate are created on first start.
 		const char* san = std::getenv("SERVER_SAN");
 		certs.ensureCA();
 		certs.ensureServerCert(san ? san : "DNS:localhost,IP:127.0.0.1");
 
-		std::cout << "Enrollment token for '" << argv[4] << "': " << certs.createEnrollmentToken(argv[4])
+		std::cout << "Enrollment token for '" << argv[2] << "': " << certs.createEnrollmentToken(argv[2])
 				  << "\nCopy " << certs.caCertPath() << " to the client's data dir as ca.crt.\n";
 		return 0;
 	}
+	MessageHandler::GetSingleton()->StartAsyncHandler();
 	auto controller = ServerController::GetSingleton();
 	auto th = std::thread([controller, settings]() {
 		controller->StartServer(settings);
 	});
 	th.join();
+	MessageHandler::GetSingleton()->StopAsyncHandler();
 }

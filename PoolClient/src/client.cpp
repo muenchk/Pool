@@ -1,4 +1,5 @@
 #include "client.h"
+#include "MessageHandler.h"
 
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
@@ -18,8 +19,7 @@ namespace
 	constexpr int kMaxBackoffSec = 60;
 }  // namespace
 
-ClientConnection::ClientConnection(CertificateManager& certs, std::string host, uint16_t port,
-	MessageHandler onMessage) : certs_(certs), host_(std::move(host)), port_(port), retry_(ioc_), onMessage_(std::move(onMessage)) {}
+ClientConnection::ClientConnection(CertificateManager& certs, std::string host, uint16_t port) : certs_(certs), host_(std::move(host)), port_(port), retry_(ioc_) {}
 
 asio::ssl::context ClientConnection::makeContext(bool mutual)
 {
@@ -51,7 +51,7 @@ asio::awaitable<std::shared_ptr<Channel>> ClientConnection::connectTls(bool mutu
 	auto ctx = std::make_shared<asio::ssl::context>(makeContext(mutual));
 
 	auto ch = std::make_shared<Channel>(tcp::socket(ex), *ctx, kIdleTimeout,
-		mutual ? kPingInterval : std::chrono::seconds(0));
+		mutual ? kPingInterval : std::chrono::seconds(0), ClientN::MessageHandler::GetSingleton());
 	ch->keepAlive(ctx);  // the context lives exactly as long as the connection
 	connecting_ = ch;
 	try {
@@ -90,13 +90,15 @@ asio::awaitable<void> ClientConnection::enrollCo(std::string token)
 	auto ch = co_await connectTls(/*mutual=*/false);  // server-authenticated only
 	Deadline deadline(ch->executor(), kEnrollTimeout, [ch] { ch->close(); });
 
-	co_await writeFrame(ch->stream(), FrameType::Data, "ENROLL\n" + token + "\n" + certs_.createCsrPem());
+	std::string data = "ENROLL\n" + token + "\n" + certs_.createCsrPem();
+	co_await writeFrame(ch->stream(), FrameType::Data, (unsigned char*)data.data(), data.size());
 	Frame reply = co_await readFrame(ch->stream(), 64 * 1024);
 	ch->close();
 
-	if (reply.payload.compare(0, 3, "OK\n") != 0)
+	std::string payload((char*)reply.payload, reply.size);
+	if (payload.compare(0, 3, "OK\n") != 0)
 		throw std::runtime_error("enrollment refused by server");
-	certs_.installClientCert(reply.payload.substr(3));
+	certs_.installClientCert(payload.substr(3));
 }
 
 void ClientConnection::enroll(const std::string& token)
@@ -124,24 +126,23 @@ void ClientConnection::stop()
 		retry_.cancel();  // wake up a pending backoff sleep
 		if (connecting_)
 			connecting_->close();  // abort a connect/handshake in progress
-		if (channel_)
-			channel_->close();  // drop the live connection
+		if (auto chan = channel_.load(); chan)
+			chan->close();  // drop the live connection
 	});
 }
 
-void ClientConnection::send(std::string message)
+void ClientConnection::send(unsigned char* buffer, size_t size)
 {
-	asio::post(ioc_, [this, m = std::move(message)]() mutable {
-		if (!channel_) {
-			loginfo("[client] not connected, message dropped");
-			return;
-		}
-		try {
-			channel_->send(std::move(m));
-		} catch (const std::exception& e) {
-			loginfo("[client] send failed: {}", e.what());
-		}
-	});
+	std::shared_ptr<Channel> chan = channel_.load();
+	if (!chan) {
+		loginfo("[client] not connected, message dropped");
+		return;
+	}
+	try {
+		chan->send(buffer, size);
+	} catch (const std::exception& e) {
+		loginfo("[client] send failed: {}", e.what());
+	}
 }
 
 asio::awaitable<void> ClientConnection::runLoop()
@@ -162,21 +163,20 @@ asio::awaitable<void> ClientConnection::runLoop()
 			// The Channel calls onClose exactly once; we wait for that using a timer as an "event".
 			auto closed = std::make_shared<asio::steady_timer>(ex, clock::time_point::max());
 			channel_ = ch;
-			ch->start([this](std::string msg) { if (onMessage_) onMessage_(msg); },  // <-- your handler
-				[closed] { closed->cancel(); });
+			ch->start([closed] { closed->cancel(); });
 			if (onConnect_)
 				onConnect_();
 
 			error_code ec;
 			co_await closed->async_wait(asio::redirect_error(asio::use_awaitable, ec));
-			channel_.reset();
+			channel_.store({});
 			loginfo("[client] connection ended");
 			if (onDisconnect_)
 				onDisconnect_();
 		} catch (const std::exception& e) {
 			// NOTE: with TLS 1.3 a client whose certificate the server rejects (revoked, wrong CA)
 			// may only notice on the first read after the handshake; that ends up in the branch above.
-			channel_.reset();
+			channel_.store({});
 			loginfo("[client] connection error: {}", e.what());
 		}
 		if (stopping_)

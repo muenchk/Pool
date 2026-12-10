@@ -188,5 +188,5 @@ asio::awaitable<void> Server::handleEnrollment(Channel& ch, const std::string& a
 		loginfo("[server] {}: enrollment refused: {}", addr, e.what());
 		reply = "ERR\nenrollment refused";  // don't leak details to unauthenticated peers
 	}
-	co_await writeFrame(ch.stream(), CommonLib::Network::FrameType::Data, reply);
+	co_await writeFrame(ch.stream(), CommonLib::Network::FrameType::Data, (unsigned char*)reply.data(), reply.size());
 }

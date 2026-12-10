@@ -1,15 +1,18 @@
 #include "ServerController.h"
+#include "MessageHandler.h"
 
 namespace ServerN
 {
 	void ServerController::OnDisconnect(std::shared_ptr<Client> client)
 	{
 		loginfo("[server] '{}' disconnected", client->name());
+		MessageHandler::GetSingleton()->UnregisterClient(client->id());
 	}
 	void ServerController::OnConnect(std::shared_ptr<Client> client)
 	{
 		loginfo("{}", "[server] '" + client->name() + "' connected from " + client->address() + " (id " +
 						  Utility::GetHex(client->id()) + "...)");
+		MessageHandler::GetSingleton()->RegisterClient(client, client->id());
 	}
 	ServerController* ServerController::GetSingleton()
 	{

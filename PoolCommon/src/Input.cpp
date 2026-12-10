@@ -19,6 +19,8 @@ namespace CommonLib
 		SAVE_WRITE(buffer, uint32_t, version);
 		SAVE_WRITE(buffer, bool, _returnedInput);
 		SAVE_WRITE(buffer, std::string, _input);
+
+		return true;
 	}
 	bool InputSingle::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 	{
