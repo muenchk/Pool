@@ -54,9 +54,9 @@ namespace ClientN
 
 				// IS THERE SOME OTHER INFORMATION IN THIS FRAME?
 
-				auto imessage = CommonLib::Network::FunctionRegistry::CreateMessage(buffer);
+				std::unique_ptr<CommonLib::Network::Functions::IMessage> imessage(CommonLib::Network::FunctionRegistry::CreateMessage(buffer));
 				if (imessage) {
-					communication->HandleMessage(imessage);
+					communication->HandleMessage(imessage.get());
 				}
 
 				delete message.data;
@@ -73,8 +73,8 @@ namespace ClientN
 	}
 	bool MessageHandler::SendMessage(FormID clientFormID, unsigned char* data, size_t size)
 	{
-		if (connection) {
-			connection->send(data, size);
+		if (auto conn = connection.load(); conn) {
+			conn->send(data, size);
 			return true;
 		}
 		return false;

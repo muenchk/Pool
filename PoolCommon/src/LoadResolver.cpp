@@ -1,18 +1,10 @@
 #include "CommonLib/LoadResolver.h"
 #include "CommonLib/Data.h"
-#include "CommonLib/TaskController.h"
 #include "CommonLib/ExecutionHandler.h"
+#include "CommonLib/TaskController.h"
 
 namespace CommonLib
 {
-	std::string LoadResolver::GetCurrent()
-	{
-		return _current;
-	}
-	void LoadResolver::SetCurrent(std::string str)
-	{
-		_current = str;
-	}
 	std::shared_ptr<ISettings> LoadResolver::GetSettings()
 	{
 		return _data->GetSettings();
@@ -29,69 +21,35 @@ namespace CommonLib
 	{
 		return _data->GetSettings()->ResetTasks();
 	}
-	void LoadResolver::AddTask(TaskFn a_task)
-	{
-		_tasks.push_back(new Task(std::move(a_task)));
-	}
-
-	void LoadResolver::AddTask(TaskDelegate* a_task)
-	{
-		_tasks.push_back(a_task);
-	}
-
-	void LoadResolver::AddLateTask(TaskFn a_task)
-	{
-		_latetasks.push_back(new Task(std::move(a_task)));
-
-	}
-
-	void LoadResolver::AddLateTask(TaskDelegate* a_task)
-	{
-		_latetasks.push_back(a_task);
-	}
-
 	std::shared_ptr<IData> LoadResolver::GetData()
 	{
 		return _data->GetShared();
 	}
 
-	bool LoadResolver::IsFinalSave()
+	void LoadResolver::Resolve(TaskQueue& queue, uint64_t& progress)
 	{
-		return _finalSave;
-	}
-
-	void LoadResolver::SetFinalSave(bool final)
-	{
-		_finalSave = final;
+		while (queue.Size() > 0) {
+			_current.clear();
+			queue.Next(true);
+			progress++;
+		}
 	}
 
 	void LoadResolver::ResolveEarly(uint64_t& progress)
 	{
+		if (_tasks.Size() == 0)
+			return;  // don't profile and log for every form without tasks
 		StartProfiling;
-		while (!_tasks.empty()) {
-			_current = "";
-			TaskDelegate* del;
-			del = _tasks.front();
-			_tasks.pop_front();
-			del->Run();
-			del->Dispose();
-			progress++;
-		}
+		Resolve(_tasks, progress);
 		logprofile(TimeProfiling, "Performing Post-load operations");
 	}
 
 	void LoadResolver::ResolveLate(uint64_t& progress)
 	{
+		if (_latetasks.Size() == 0)
+			return;
 		StartProfiling;
-		while (!_latetasks.empty()) {
-			_current = "";
-			TaskDelegate* del;
-			del = _latetasks.front();
-			_latetasks.pop_front();
-			del->Run();
-			del->Dispose();
-			progress++;
-		}
+		Resolve(_latetasks, progress);
 		logprofile(TimeProfiling, "Performing Late Post-load operations");
 	}
 
@@ -103,31 +61,5 @@ namespace CommonLib
 	std::shared_ptr<IFunction> LoadResolver::CreateFunction(Buffer::ArrayBuffer& buffer)
 	{
 		return _data->CreateFunction(buffer);
-	}
-
-
-
-
-
-
-
-
-
-
-
-
-	
-	LoadResolver::Task::Task(TaskFn&& a_fn) :
-		_fn(std::move(a_fn))
-	{}
-
-	void LoadResolver::Task::Run()
-	{
-		_fn();
-	}
-
-	void LoadResolver::Task::Dispose()
-	{
-		delete this;
 	}
 }
