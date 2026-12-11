@@ -11,7 +11,7 @@ namespace ClientN
 {
 	class MessageHandler : public IMessageHandler
 	{
-		std::shared_ptr<ClientConnection> connection;
+		std::atomic<std::shared_ptr<ClientConnection>> connection;
 
 		struct Message
 		{

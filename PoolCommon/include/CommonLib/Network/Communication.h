@@ -204,6 +204,22 @@ namespace CommonLib
 						return new ClientStatsResponse;
 					}
 				};
+
+				class ClientExecuteFunctionRequest : public IMessage
+				{
+				public:
+					ClientExecuteFunctionRequest()
+					{
+						messageType = MessageType::Request;
+					}
+					// Inherited via IResponseContent
+					virtual uint64_t FunctionType() override { return ClientFunctions::ExecuteFunction; }
+
+					static IMessage* Create()
+					{
+						return new ClientExecuteFunctionRequest;
+					}
+				};
 			}
 
 			namespace Server

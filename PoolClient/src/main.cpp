@@ -6,12 +6,27 @@
 #include "MessageHandler.h"
 #include "Communication.h"
 
+
+#if defined(unix) || defined(__unix__) || defined(__unix)
+#	include "death_handler.h"
+#endif
+
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#	include "../CrashHandler/ChrashHandlerINCL.h"
+#endif
+
 using namespace ClientN;
 
 using CertificateManager = CommonLib::Network::CertificateManager;
 
 int main(int argc, char** argv)
 {
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+	Crash::Install(std::filesystem::current_path().string());
+#elif defined(unix) || defined(__unix__) || defined(__unix)
+	Debug::DeathHandler deathhandler;
+#endif
+
 	std::shared_ptr<CommonLib::ISettings> settings = std::make_shared<CommonLib::ISettings>();
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
 

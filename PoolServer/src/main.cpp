@@ -8,6 +8,15 @@
 #include "Settings.h"
 #include "Objects/User.h"
 
+
+#if defined(unix) || defined(__unix__) || defined(__unix)
+#	include "death_handler.h"
+#endif
+
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#	include "../CrashHandler/ChrashHandlerINCL.h"
+#endif
+
 using namespace ServerN;
 using CertificateManager = CommonLib::Network::CertificateManager;
 
@@ -46,6 +55,12 @@ void FormDeleted(CommonLib::FormID formid, uint64_t type)
 
 int main(int argc, char** argv)
 {
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+	Crash::Install(std::filesystem::current_path().string());
+#elif defined(unix) || defined(__unix__) || defined(__unix)
+	Debug::DeathHandler deathhandler;
+#endif
+
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
 
 	auto findPath = [&](std::vector<std::string>& vec) -> std::filesystem::path {

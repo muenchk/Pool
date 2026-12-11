@@ -5,12 +5,15 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Data.h"
 	"${SOURCE_DIR}/../include/MessageHandler.h"
+	"${SOURCE_DIR}/../include/UI/UIMain.h"
+
 
 	"${SOURCE_DIR}/client.cpp"
 	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/MessageHandler.cpp"
+	"${SOURCE_DIR}/UI/UIMain.cpp"
 )
 else()
 
@@ -19,12 +22,14 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/Communication.h"
 	"${SOURCE_DIR}/../include/Data.h"
 	"${SOURCE_DIR}/../include/MessageHandler.h"
+	"${SOURCE_DIR}/../include/UI/UIMain.h"
 
 	"${SOURCE_DIR}/client.cpp"
 	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/Data.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/MessageHandler.cpp"
+	"${SOURCE_DIR}/UI/UIMain.cpp"
 )
 
 endif()
