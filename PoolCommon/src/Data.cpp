@@ -342,8 +342,6 @@ namespace CommonLib
 
 	void Data::Dispose()
 	{
-		std::unique_lock<std::shared_mutex> guard(_hashmapLock);
-
 		// delete all forms
 
 		// freeze handlers
@@ -357,6 +355,7 @@ namespace CommonLib
 			_taskController->Freeze();
 		}
 
+		std::unique_lock<std::shared_mutex> guard(_hashmapLock);
 		// clear forms
 		for (auto& [id, form] : _hashmap) {
 			form->Delete();
@@ -439,14 +438,14 @@ namespace CommonLib
 			uint64_t type = ISerializable::ReadType(buffer);
 
 			auto form = MakeForm(type);
-			LoadResolver* resolve = new LoadResolver(this);
+			LoadResolver resolve(this);
 
 			if (!form) {
 				logwarn("could not create form of type {}", type);
 				return nullptr;
 			}
 			try {
-				if (!form->ReadData(buffer, resolve))
+				if (!form->ReadData(buffer, &resolve))
 					return nullptr;
 			} catch (std::exception& e) {
 				logwarn("An error occurred while reading a form of type: {}, error: {}", type, e.what());
@@ -454,11 +453,10 @@ namespace CommonLib
 			}
 			// resolve init stuff
 			uint64_t progress;
-			form->InitializeEarly(resolve);
-			resolve->ResolveEarly(progress);
-			form->InitializeLate(resolve);
-			resolve->ResolveLate(progress);
-			delete resolve;
+			form->InitializeEarly(&resolve);
+			resolve.ResolveEarly(progress);
+			form->InitializeLate(&resolve);
+			resolve.ResolveLate(progress);
 			return form;
 		} catch (std::exception& e) {
 			logwarn("An error occurred while reading a form: {}", e.what());
@@ -537,7 +535,7 @@ namespace CommonLib
 	void Data::DeleteQueuedForms()
 	{
 		// tries to delete all forms in the delete queue
-		for (auto itr = _deletequeue.begin_locked(); itr != _deletequeue.end_locked(); ++itr) {
+		for (auto itr = _deletequeue.begin_locked(); itr != _deletequeue.end_locked(); ) {
 			if ((*itr)->CanDelete()) {
 				// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
 				if ((*itr)->WasSaved() == false) {
@@ -557,7 +555,8 @@ namespace CommonLib
 						_formDeleteCallback((*itr)->GetFormID(), (*itr)->GetType());
 				}
 				itr = _deletequeue.erase(itr);
-			}
+			} else
+				++itr;
 		}
 	}
 
@@ -956,7 +955,8 @@ namespace CommonLib
 		bool writelock = false;
 		_hashmapLock.lock_shared();
 
-		for (auto& [id, form] : _hashmap) {
+		for (auto itr = _hashmap.begin(); itr != _hashmap.end();) {
+			auto& [id, form] = *itr;
 			switch (visitor(form)) {
 			case VisitAction::None:
 				break;
@@ -966,9 +966,11 @@ namespace CommonLib
 					_hashmapLock.lock();
 					writelock = true;
 				}
-				_hashmap.erase(form->GetFormID());
+				itr = _hashmap.erase(itr);
 				form->Delete();
+				continue;
 			}
+			itr++;
 		}
 		if (writelock)
 			_hashmapLock.unlock();
