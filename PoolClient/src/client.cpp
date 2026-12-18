@@ -1,9 +1,16 @@
 #include "client.h"
-#include "MessageHandler.h"
 
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <openssl/err.h>
+
+#include "CommonLib/Network/Common.h"
+#include "CommonLib/Network/DeviceKey.h"
+#include "CommonLib/Network/FileUtil.h"
+#include "CommonLib/Network/PqSign.h"
+#include "CommonLib/Network/Wire.h"
+
+#include "MessageHandler.h"
 
 #include <algorithm>
 #include <random>
@@ -15,11 +22,12 @@ namespace
 	constexpr auto kIdleTimeout = std::chrono::seconds(15);  // server must answer our pings
 	constexpr auto kPingInterval = std::chrono::seconds(5);
 	constexpr auto kConnectTimeout = std::chrono::seconds(10);  // resolve + connect + handshake
-	constexpr auto kEnrollTimeout = std::chrono::seconds(15);
+	constexpr auto kEnrollTimeout = std::chrono::seconds(60);   // incl. TPM attestation
+	constexpr auto kAuthTimeout = std::chrono::seconds(20);     // device proof (TPM signing) + hello
 	constexpr int kMaxBackoffSec = 60;
 }  // namespace
 
-ClientConnection::ClientConnection(CertificateManager& certs, std::string host, uint16_t port) : certs_(certs), host_(std::move(host)), port_(port), retry_(ioc_) {}
+ClientConnection::ClientConnection(CertificateManager& certs, DeviceKeyManager& devkey, std::string host, uint16_t port) : certs_(certs), devkey_(devkey), verifier_(certs.dir()), host_(std::move(host)), port_(port), retry_(ioc_) {}
 
 asio::ssl::context ClientConnection::makeContext(bool mutual)
 {
@@ -28,6 +36,9 @@ asio::ssl::context ClientConnection::makeContext(bool mutual)
 	if (SSL_CTX_set1_groups_list(ctx.native_handle(), "X25519MLKEM768") != 1) {
 		fail("hybrid PQ group not available - need OpenSSL 3.5+");
 	}
+
+	if (SSL_CTX_set_ciphersuites(ctx.native_handle(), "TLS_AES_256_GCM_SHA384") != 1)
+		fail("cannot restrict TLS 1.3 cipher suites");  // AES-256 only (CNSA 2.0)
 
 	// Trust ONLY our CA - never the system store.
 	ctx.load_verify_file(certs_.caCertPath());
@@ -51,7 +62,7 @@ asio::awaitable<std::shared_ptr<Channel>> ClientConnection::connectTls(bool mutu
 	auto ctx = std::make_shared<asio::ssl::context>(makeContext(mutual));
 
 	auto ch = std::make_shared<Channel>(tcp::socket(ex), *ctx, kIdleTimeout,
-		mutual ? kPingInterval : std::chrono::seconds(0), ClientN::MessageHandler::GetSingleton());
+		mutual ? kPingInterval : std::chrono::seconds(0), this);
 	ch->keepAlive(ctx);  // the context lives exactly as long as the connection
 	connecting_ = ch;
 	try {
@@ -85,20 +96,44 @@ asio::awaitable<std::shared_ptr<Channel>> ClientConnection::connectTls(bool mutu
 	co_return ch;
 }
 
+// Enrollment protocol - see Server::handleEnrollment.
 asio::awaitable<void> ClientConnection::enrollCo(std::string token)
 {
+	// Gather the device-key evidence BEFORE connecting: creating TPM objects can take a while
+	// and must not eat into the connection deadline.
+	IDeviceKey& dk = devkey_.key();
+	dk.setEnrollmentBinding(devkey_.pqPublicKeyDer());  // PQ device key becomes part of the attested session
+	const std::string request = WireWriter()
+		.blob("ENROLL4")
+		.blob(token)
+		.blob(certs_.createCsrPem())
+		.u8(static_cast<uint8_t>(dk.kind()))
+		.blob(dk.publicKeyDer())
+		.blob(devkey_.pqPublicKeyDer())
+		.blob(dk.enrollmentEvidence())
+		.take();
+
 	auto ch = co_await connectTls(/*mutual=*/false);  // server-authenticated only
 	Deadline deadline(ch->executor(), kEnrollTimeout, [ch] { ch->close(); });
+	co_await verifyServer(*ch);  // post-quantum server authentication BEFORE the token leaves this machine
 
-	std::string data = "ENROLL\n" + token + "\n" + certs_.createCsrPem();
-	co_await writeFrame(ch->stream(), FrameType::Data, (unsigned char*)data.data(), data.size());
+	co_await writeFrame(ch->stream(), FrameType::Data, request);
+
+	Frame chal = co_await readFrame(ch->stream(), 64 * 1024);
+	WireReader cr(std::string_view{ reinterpret_cast<char*>(chal.payload), chal.size });
+	if (cr.blob(16) != "CHAL")
+		throw std::runtime_error("enrollment refused by server");
+	const std::string challenge = cr.blob(16 * 1024);
+	cr.expectEnd();
+
+	co_await writeFrame(ch->stream(), FrameType::Data, WireWriter().blob("RESP").blob(dk.answerChallenge(challenge)).take());
+
 	Frame reply = co_await readFrame(ch->stream(), 64 * 1024);
 	ch->close();
-
-	std::string payload((char*)reply.payload, reply.size);
-	if (payload.compare(0, 3, "OK\n") != 0)
+	WireReader rr(std::string_view{ reinterpret_cast<char*>(reply.payload), reply.size });
+	if (rr.blob(16) != "OK")
 		throw std::runtime_error("enrollment refused by server");
-	certs_.installClientCert(payload.substr(3));
+	certs_.installClientCert(rr.blob(16 * 1024));
 }
 
 void ClientConnection::enroll(const std::string& token)
@@ -126,10 +161,11 @@ void ClientConnection::stop()
 		retry_.cancel();  // wake up a pending backoff sleep
 		if (connecting_)
 			connecting_->close();  // abort a connect/handshake in progress
-		if (auto chan = channel_.load(); chan)
-			chan->close();  // drop the live connection
+		if (auto ch = channel_.load(); ch)
+			ch->close();  // drop the live connection
 	});
 }
+
 
 void ClientConnection::send(unsigned char* buffer, size_t size)
 {
@@ -145,6 +181,101 @@ void ClientConnection::send(unsigned char* buffer, size_t size)
 	}
 }
 
+void ClientConnection::send(std::string message)
+{
+	std::shared_ptr<Channel> chan = channel_.load();
+	if (!chan) {
+		loginfo("[client] not connected, message dropped");
+		return;
+	}
+	try {
+		chan->send(message);
+	} catch (const std::exception& e) {
+		loginfo("[client] send failed: {}", e.what());
+	}
+}
+
+asio::awaitable<std::string> ClientConnection::verifyServer(Channel& ch)
+{
+	SSL* ssl = ch.stream().native_handle();
+	Frame first = co_await readFrame(ch.stream(), 16 * 1024);
+	if (first.type != FrameType::Data)
+		throw std::runtime_error("bad challenge from server");
+	WireReader fr(std::string_view{ reinterpret_cast<char*>(first.payload), first.size });
+	const std::string nonce = fr.blob(64), serverSig = fr.blob(8192);
+	fr.expectEnd();
+	if (nonce.size() != 32)
+		throw std::runtime_error("bad challenge from server");
+
+	const auto pinned = certs_.dir() / "server_pq.pub";
+	if (!std::filesystem::exists(pinned))
+		throw std::runtime_error("server_pq.pub is not provisioned next to ca.crt - refusing to connect");
+	PqKey serverKey = PqKey::fromPublicPem(readFile(pinned));
+	Cert serverCert(SSL_get1_peer_certificate(ssl));
+	if (!serverCert ||
+		!serverKey.verify(connectionProofInput(ssl, nonce, CertificateManager::fingerprint(serverCert.get()), kServerProofLabel), serverSig))
+		throw std::runtime_error("server failed post-quantum authentication (ML-DSA)");
+
+	co_return nonce;
+}
+
+// After the TLS handshake, before the session is used (see Server::authenticateDevice):
+// 1. verify the SERVER's ML-DSA signature of this TLS session against the pinned key
+//    (server_pq.pub) - nothing is sent before the server has authenticated post-quantum-safely;
+// 2. prove possession of the device keys (TPM/ECDSA + ML-DSA) bound to this session;
+// 3. renew our certificate if due.
+asio::awaitable<void> ClientConnection::authenticate(Channel& ch)
+{
+	Deadline deadline(ch.executor(), kAuthTimeout, [&ch] { ch.close(); });
+	SSL* ssl = ch.stream().native_handle();
+
+	const std::string nonce = co_await verifyServer(ch);
+
+	co_await writeFrame(ch.stream(), FrameType::Data, devkey_.signConnectionProof(ssl, nonce, certs_.clientCertFingerprint()));
+	co_await writeFrame(ch.stream(), FrameType::Data, certs_.clientCertNeedsRenewal() ? "HELLO\nRENEW" : "HELLO\n-");
+
+	Frame reply = co_await readFrame(ch.stream(), 64 * 1024);
+	if (reply.type != FrameType::Data)
+		throw std::runtime_error("server refused the session");
+	WireReader rr(std::string_view{ reinterpret_cast<char*>(reply.payload), reply.size });
+	if (rr.blob(16) != "OK")
+		throw std::runtime_error("server refused the session");
+	const std::string renewed = rr.blob(16 * 1024);
+	rr.expectEnd();
+	if (!renewed.empty()) {
+		certs_.installClientCert(renewed);  // used from the next connection on
+		loginfo("[client] certificate renewed");
+	}
+}
+
+void ClientConnection::ReceivedMessage(uint64_t, unsigned char* data, size_t size)
+{
+	size_t offset = 0;
+	if (isTaskMessage(data, size)) {
+		size_t offset = 0;
+		try {
+			auto [off, sz] = verifier_.verifyRed(data, size, certs_.clientCommonName());
+			offset = off;
+			size = sz;
+		} catch (const std::exception& e) {
+			logwarn("[client] task rejected: {}", std::string(e.what()));
+			return;
+		}
+		ClientN::MessageHandler::GetSingleton()->ReceivedVerifiedMessage(0, data, size, offset);
+		return;
+	} 
+	ClientN::MessageHandler::GetSingleton()->ReceivedMessage(0, data, size);
+}
+
+#pragma push_macro("SendMessage")
+#undef SendMessage
+bool ClientConnection::SendMessage(FormID, unsigned char* data, size_t size)
+{
+	send(data, size);
+	return true;
+}
+#pragma pop_macro("SendMessage")
+
 asio::awaitable<void> ClientConnection::runLoop()
 {
 	using clock = std::chrono::steady_clock;
@@ -157,6 +288,12 @@ asio::awaitable<void> ClientConnection::runLoop()
 		bool connected = false;
 		try {
 			auto ch = co_await connectTls(/*mutual=*/true);
+			try {
+				co_await authenticate(*ch);
+			} catch (...) {
+				ch->close();
+				throw;
+			}
 			connected = true;
 			loginfo("[client] connected to {}:{}", host_, std::to_string(port_));
 

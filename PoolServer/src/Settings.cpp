@@ -16,4 +16,8 @@ namespace ServerN
 	{
 		return 30000;
 	}
+	TrustLevel Settings::GetMinClientTrustLevel()
+	{
+		return TrustLevel::Unattested;
+	}
 }

@@ -1,5 +1,6 @@
 #include <csignal>
 #include <filesystem>
+#include <cstdlib>
 #include <iostream>
 
 #include "client.h"
@@ -18,6 +19,8 @@
 using namespace ClientN;
 
 using CertificateManager = CommonLib::Network::CertificateManager;
+using DeviceKeyManager = CommonLib::Network::DeviceKeyManager;
+using DeviceKeyPolicy = CommonLib::Network::DeviceKeyPolicy;
 
 int main(int argc, char** argv)
 {
@@ -42,15 +45,27 @@ int main(int argc, char** argv)
 
 		// 1. The pinned CA certificate is the trust anchor and must be provisioned beforehand.
 		if (!std::filesystem::exists(certs.caCertPath())) {
-			std::cerr << "missing " << certs.caCertPath() << " - copy the server's ca.crt there first\n";
+			std::cerr << "missing " << certs.caCertPath() << " - copy the server's ca.crt, server_pq.pub and task_keys/*.pub there first, over an authenticated channel\n";
 			return 1;
 		}
 
-		// 2. Own keypair (generated locally; the private key never leaves this machine).
+		// 2. Own keypair for TLS (generated locally; the private key never leaves this machine).
 		certs.ensureClientKey();
 
+		// 2b. Device key: what actually ties this identity to THIS machine. A TPM-resident,
+		//     non-exportable key where available (FLEET_DEVICEKEY=auto|tpm|software, default auto).
+		DeviceKeyPolicy policy = DeviceKeyPolicy::Auto;
+		if (const char* p = std::getenv("FLEET_DEVICEKEY")) {
+			const std::string v = p;
+			if (v == "tpm") policy = DeviceKeyPolicy::RequireTpm;
+			else if (v == "software") policy = DeviceKeyPolicy::SoftwareOnly;
+		}
+		DeviceKeyManager devkey(argv[1], policy);
+		devkey.ensure();
+
 		// This handler is called for EVERY message the server sends us.
-		auto conn = std::make_shared<ClientConnection>(certs, host, port);
+		// Unsigned messages are information only - never execute anything based on them.
+		auto conn = std::make_shared<ClientConnection>(certs, devkey, host, port);
 
 		// 3. Certificate: reuse if valid, otherwise enroll with the one-time token.
 		if (!certs.hasValidClientCert()) {

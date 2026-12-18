@@ -111,6 +111,13 @@ namespace CommonLib
 			co_await asio::async_write(stream, asio::buffer(buf->buffer, buf->size), asio::use_awaitable);
 			delete buf;
 		}
+		template <class Stream>
+		asio::awaitable<void> writeFrame(Stream& stream, FrameType type, const std::string& payload)
+		{
+			const FrameBuffer* buf = encodeFrame(type, reinterpret_cast<const unsigned char*>(payload.data()), payload.size());
+			co_await asio::async_write(stream, asio::buffer(buf->buffer, buf->size), asio::use_awaitable);
+			delete buf;
+		}
 
 		// ---------------------------------------------------------------- Deadline
 		// RAII timeout: if it is still alive after `d`, `onExpire` runs (typically ch->close(),
@@ -156,6 +163,7 @@ namespace CommonLib
 			void start(CloseCb onClose);
 
 			void send(unsigned char* buffer, size_t size);  // thread-safe, queued; throws if message > kMaxMessage
+			void send(std::string& payload);          // thread-safe, queued; throws if message > kMaxMessage
 			void close();                    // thread-safe
 
 			// Ties the lifetime of an object (e.g. the ssl::context this stream was created from)

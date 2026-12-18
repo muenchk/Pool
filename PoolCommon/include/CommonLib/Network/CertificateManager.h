@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_set>
 
 namespace CommonLib
 {
@@ -24,10 +25,19 @@ namespace CommonLib
 		using Req    = std::unique_ptr<X509_REQ, D<X509_REQ_free>>;
 		using Bio    = std::unique_ptr<BIO, D<BIO_free>>;
 
+		// Certificate lifetimes. Short client certificates limit what a stolen one is worth;
+		// connected clients renew them automatically (see Server::authenticateDevice).
+		inline constexpr int kClientCertDays = 30;
+		inline constexpr int kClientRenewWithinDays = 10;  // renew when fewer days are left
+		inline constexpr int kServerCertDays = 90;
+		inline constexpr int kServerRenewWithinDays = 30;
+
 		class CertificateManager
 		{
 		public:
 			explicit CertificateManager(std::filesystem::path dir);
+
+			const std::filesystem::path& dir() const { return dir_; }
 
 			std::string caCertPath() const;
 			std::string serverCertPath() const;
@@ -41,13 +51,17 @@ namespace CommonLib
 			void ensureCA();
 
 			// Creates the server key + cert signed by our CA if missing, invalid or
-			// expiring within 30 days. `san` is an OpenSSL SAN string, e.g.
+			// expiring within kServerRenewWithinDays. `san` is an OpenSSL SAN string, e.g.
 			// "DNS:fleet.example.com,IP:10.0.0.5" - clients verify the name they dial against it.
-			void ensureServerCert(const std::string& san);
+			// Returns true if a new certificate was issued (a running server must reload it).
+			bool ensureServerCert(const std::string& san);
 
 			// Creates a single-use enrollment token bound to a client name (this becomes
 			// the CN of the client's certificate). Hand it to the client out of band.
 			std::string createEnrollmentToken(const std::string& clientName);
+
+			// Returns the client name a valid token is bound to WITHOUT burning it.
+			std::optional<std::string> peekEnrollmentToken(const std::string& token) const;
 
 			// Atomically burns the token and returns the client name it was bound to.
 			std::optional<std::string> consumeEnrollmentToken(const std::string& token);
@@ -57,8 +71,19 @@ namespace CommonLib
 			// the CN is whatever the server bound to the token.
 			std::string signCsr(const std::string& csrPem, const std::string& clientName);
 
-			// Revocation = a fingerprint in revoked.txt (one per line).
-			bool isRevoked(const std::string& fingerprint) const;
+			// Re-issues the certificate of an authenticated client (same name, same public key,
+			// fresh kClientCertDays validity). Only call for a client that passed all checks.
+			std::string renewClientCert(X509* current);
+
+			// True if `cert` expires within kClientRenewWithinDays.
+			static bool needsRenewal(X509* cert);
+
+			// Revocation = a fingerprint OR a client name in revoked.txt (one per line,
+			// "<fingerprint|name> # reason"). The file is re-read when it changes.
+			bool isRevoked(const std::string& fingerprint, const std::string& name = {}) const;
+
+			// Appends an entry to revoked.txt (thread safe).
+			void revoke(const std::string& fingerprintOrName, const std::string& reason);
 
 			// ---------------- client side ----------------
 
@@ -75,6 +100,11 @@ namespace CommonLib
 			// Verifies the cert the server issued and stores it as client.crt.
 			void installClientCert(const std::string& certPem);
 
+			// True if our certificate should be renewed now (or cannot be read).
+			bool clientCertNeedsRenewal() const;
+			std::string clientCertFingerprint() const;  // of client.crt
+			std::string clientCommonName() const;       // CN of client.crt
+
 			// ---------------- shared ----------------
 			static std::string fingerprint(X509* cert);  // hex SHA-256 of the DER cert
 			static std::string commonName(X509* cert);
@@ -85,6 +115,10 @@ namespace CommonLib
 
 			std::filesystem::path dir_;
 			mutable std::mutex mu_;  // guards token + revocation files
+			mutable std::unordered_set<std::string> revoked_;  // cache of revoked.txt
+			mutable std::filesystem::file_time_type revokedStamp_{};
+			mutable std::uintmax_t revokedSize_ = 0;
+			mutable bool revokedLoaded_ = false;
 		};
 	}
 }

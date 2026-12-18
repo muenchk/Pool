@@ -1,5 +1,6 @@
 #include "CommonLib/Network/CertificateManager.h"
 #include "CommonLib/Network/Common.h"
+#include "CommonLib/Network/FileUtil.h"
 
 #include <fcntl.h>
 #include <openssl/bn.h>
@@ -8,6 +9,7 @@
 #include <openssl/rand.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
+#include <atomic>
 #include <exception>
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -329,54 +331,54 @@ namespace CommonLib
 
 #else
 
+		// Atomic replace: write a private temp file in the same directory, fsync, rename over the
+		// target. A crash can never leave a truncated key / token / revocation file behind.
 		void writeFile(
 			const std::filesystem::path& p,
 			const std::string& data,
 			mode_t mode)
 		{
-			int fd = ::open(
-				p.c_str(),
-				O_WRONLY | O_CREAT | O_TRUNC,
-				mode);
-
+			static std::atomic<unsigned long long> counter{ 0 };
+			std::filesystem::path tmp;
+			int fd = -1;
+			for (int attempt = 0; attempt < 100 && fd < 0; ++attempt) {
+				tmp = p;
+				tmp += ".tmp." + std::to_string(::getpid()) + "." + std::to_string(++counter);
+				fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+				if (fd < 0 && errno != EEXIST)
+					break;
+			}
 			if (fd < 0)
 				throw std::runtime_error("cannot write " + p.string());
 
-			try {
-				// Enforce permissions even if the file already existed.
-				if (::fchmod(fd, mode) != 0)
-					throw std::runtime_error(
-						"cannot set permissions: " + p.string());
-
-				size_t offset = 0;
-
-				while (offset < data.size()) {
-					ssize_t n = ::write(
-						fd,
-						data.data() + offset,
-						data.size() - offset);
-
-					if (n < 0 && errno == EINTR)
-						continue;
-
-					if (n <= 0)
-						throw std::runtime_error(
-							"write failed: " + p.string());
-
-					offset += static_cast<size_t>(n);
-				}
-
-				if (::close(fd) != 0) {
-					fd = -1;
-					throw std::runtime_error(
-						"close failed: " + p.string());
-				}
-
-				fd = -1;
-			} catch (...) {
+			auto fail_ = [&](const std::string& why) {
 				if (fd >= 0)
 					::close(fd);
-				throw;
+				::unlink(tmp.c_str());
+				throw std::runtime_error(why + ": " + p.string());
+			};
+
+			if (::fchmod(fd, mode) != 0)  // independent of the umask
+				fail_("cannot set permissions");
+			size_t offset = 0;
+			while (offset < data.size()) {
+				ssize_t n = ::write(fd, data.data() + offset, data.size() - offset);
+				if (n < 0 && errno == EINTR)
+					continue;
+				if (n <= 0)
+					fail_("write failed");
+				offset += static_cast<size_t>(n);
+			}
+			if (::fsync(fd) != 0)
+				fail_("fsync failed");
+			if (::close(fd) != 0) {
+				fd = -1;
+				fail_("close failed");
+			}
+			fd = -1;
+			if (::rename(tmp.c_str(), p.c_str()) != 0) {
+				::unlink(tmp.c_str());
+				throw std::runtime_error("cannot replace " + p.string());
 			}
 		}
 
@@ -634,7 +636,7 @@ namespace CommonLib
 			writeFile(caCertPath(), certToPem(ca.get()), 0644);
 		}
 
-		void CertificateManager::ensureServerCert(const std::string& san)
+		bool CertificateManager::ensureServerCert(const std::string& san)
 		{
 			Cert ca = loadCert(caCertPath());
 			PKey caKey = loadKey((dir_ / "ca.key").string());
@@ -644,10 +646,10 @@ namespace CommonLib
 					Cert c = loadCert(serverCertPath());
 					PKey k = loadKey(serverKeyPath());
 					bool ok = X509_check_private_key(c.get(), k.get()) == 1 && chainsTo(c.get(), ca.get()) &&
-					          !expiresWithin(c.get(), 30);
+					          !expiresWithin(c.get(), kServerRenewWithinDays);
 					ERR_clear_error();
 					if (ok)
-						return;
+						return false;
 				} catch (const std::exception&) {
 					ERR_clear_error();
 				}
@@ -657,9 +659,10 @@ namespace CommonLib
 			}
 
 			PKey key = generateKey();
-			Cert c = issue(Kind::Server, "fleet-server", san, 365, key.get(), ca.get(), caKey.get());
+			Cert c = issue(Kind::Server, "fleet-server", san, kServerCertDays, key.get(), ca.get(), caKey.get());
 			writeFile(serverKeyPath(), keyToPem(key.get()), 0600);
 			writeFile(serverCertPath(), certToPem(c.get()), 0644);
+			return true;
 		}
 
 		std::string CertificateManager::createEnrollmentToken(const std::string& clientName)
@@ -678,6 +681,25 @@ namespace CommonLib
 			std::string cur = std::filesystem::exists(tokensPath()) ? readFile(tokensPath()) : "";
 			writeFile(tokensPath(), cur + token + " " + clientName + "\n", 0600);
 			return token;
+		}
+
+		std::optional<std::string> CertificateManager::peekEnrollmentToken(const std::string& token) const
+		{
+			std::lock_guard<std::mutex> lock(mu_);
+			if (!std::filesystem::exists(tokensPath()))
+				return std::nullopt;
+			std::istringstream in(readFile(tokensPath()));
+			std::string line;
+			std::optional<std::string> name;
+			while (std::getline(in, line)) {  // no early exit: constant work per token
+				size_t sp = line.find(' ');
+				if (sp == std::string::npos)
+					continue;
+				std::string t = line.substr(0, sp);
+				if (!name && t.size() == token.size() && CRYPTO_memcmp(t.data(), token.data(), t.size()) == 0)
+					name = line.substr(sp + 1);
+			}
+			return name;
 		}
 
 		std::optional<std::string> CertificateManager::consumeEnrollmentToken(const std::string& token)
@@ -723,24 +745,61 @@ namespace CommonLib
 
 			Cert ca = loadCert(caCertPath());
 			PKey caKey = loadKey((dir_ / "ca.key").string());
-			Cert c = issue(Kind::Client, clientName, "", 365, pub, ca.get(), caKey.get());
+			Cert c = issue(Kind::Client, clientName, "", kClientCertDays, pub, ca.get(), caKey.get());
 			return certToPem(c.get());
 		}
 
-		bool CertificateManager::isRevoked(const std::string& fp) const
+		bool CertificateManager::isRevoked(const std::string& fp, const std::string& name) const
 		{
 			std::lock_guard<std::mutex> lock(mu_);
-			if (!std::filesystem::exists(revokedPath()))
+			std::error_code ec;
+			const auto stamp = std::filesystem::last_write_time(revokedPath(), ec);
+			const auto size = ec ? 0 : std::filesystem::file_size(revokedPath(), ec);
+			if (ec) {  // no file => nothing revoked
+				revoked_.clear();
+				revokedLoaded_ = false;
 				return false;
-			std::istringstream in(readFile(revokedPath()));
-			std::string line;
-			while (std::getline(in, line)) {
-				std::istringstream ls(line);
-				std::string first;  // allow trailing comments: "<fingerprint> # reason"
-				if (ls >> first && first == fp)
-					return true;
 			}
-			return false;
+			if (!revokedLoaded_ || stamp != revokedStamp_ || size != revokedSize_) {  // re-read only when the file changed
+				revoked_.clear();
+				std::istringstream in(readFile(revokedPath()));
+				std::string line;
+				while (std::getline(in, line)) {
+					std::istringstream ls(line);
+					std::string first;  // allow trailing comments: "<fingerprint|name> # reason"
+					if ((ls >> first) && first[0] != '#')
+						revoked_.insert(first);
+				}
+				revokedStamp_ = stamp;
+				revokedSize_ = size;
+				revokedLoaded_ = true;
+			}
+			return revoked_.count(fp) != 0 || (!name.empty() && revoked_.count(name) != 0);
+		}
+
+		void CertificateManager::revoke(const std::string& fingerprintOrName, const std::string& reason)
+		{
+			if (fingerprintOrName.empty() || fingerprintOrName.find_first_of(" \t\r\n") != std::string::npos)
+				throw std::runtime_error("invalid revocation entry");
+			std::string clean = reason;
+			for (char& c : clean)
+				if (c == '\n' || c == '\r')
+					c = ' ';
+			std::lock_guard<std::mutex> lock(mu_);
+			std::string cur = std::filesystem::exists(revokedPath()) ? readFile(revokedPath()) : "";
+			writeFile(revokedPath(), cur + fingerprintOrName + " # " + clean + "\n", 0600);
+			revokedLoaded_ = false;  // force a re-read (mtime granularity can hide a quick second write)
+		}
+
+		bool CertificateManager::needsRenewal(X509* cert) { return expiresWithin(cert, kClientRenewWithinDays); }
+
+		std::string CertificateManager::renewClientCert(X509* current)
+		{
+			Cert ca = loadCert(caCertPath());
+			PKey caKey = loadKey((dir_ / "ca.key").string());
+			// Same name, same public key; only the validity (and serial) change.
+			Cert c = issue(Kind::Client, commonName(current), "", kClientCertDays, X509_get0_pubkey(current), ca.get(), caKey.get());
+			return certToPem(c.get());
 		}
 
 		// ---------------- client side ----------------
@@ -798,6 +857,29 @@ namespace CommonLib
 			if (!chainsTo(c.get(), ca.get()))
 				throw std::runtime_error("server returned a certificate not signed by our CA");
 			writeFile(clientCertPath(), certToPem(c.get()), 0644);
+		}
+
+		bool CertificateManager::clientCertNeedsRenewal() const
+		{
+			try {
+				Cert c = loadCert(clientCertPath());
+				return needsRenewal(c.get());
+			} catch (const std::exception&) {
+				ERR_clear_error();
+				return true;
+			}
+		}
+
+		std::string CertificateManager::clientCertFingerprint() const
+		{
+			Cert c = loadCert(clientCertPath());
+			return fingerprint(c.get());
+		}
+
+		std::string CertificateManager::clientCommonName() const
+		{
+			Cert c = loadCert(clientCertPath());
+			return commonName(c.get());
 		}
 
 		// ---------------- shared ----------------

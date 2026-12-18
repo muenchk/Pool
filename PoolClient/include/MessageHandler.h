@@ -17,6 +17,8 @@ namespace ClientN
 		{
 			unsigned char* data = nullptr;
 			size_t size = 0;
+			bool verified = false;
+			size_t offset = 0;
 		};
 
 		std::jthread* handler = nullptr;
@@ -36,6 +38,7 @@ namespace ClientN
 
 		// Inherited via IMessageHandler
 		virtual void ReceivedMessage(uint64_t clientID, unsigned char* data, size_t size);
+		virtual void ReceivedVerifiedMessage(uint64_t clientID, unsigned char* data, size_t size, size_t offset);
 
 		virtual bool SendMessage(FormID clientFormID, unsigned char* data, size_t size);
 

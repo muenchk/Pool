@@ -50,13 +50,13 @@ namespace ClientN
 			auto top = _queue.get_pop_front();
 			if (top.has_value()) {
 				Message message = top.value();
-				ArrayBuffer buffer(message.data, 0, message.size);
+				ArrayBuffer buffer(message.data + message.offset, 0, message.size); // add offset otherwise adjust size
 
 				// IS THERE SOME OTHER INFORMATION IN THIS FRAME?
 
 				std::unique_ptr<CommonLib::Network::Functions::IMessage> imessage(CommonLib::Network::FunctionRegistry::CreateMessage(buffer));
 				if (imessage) {
-					communication->HandleMessage(imessage.get());
+					communication->HandleMessage(imessage.get(), message.verified);
 				}
 
 				delete message.data;
@@ -70,6 +70,18 @@ namespace ClientN
 		mes.size = size;
 		_queue.push_back(mes);
 		_queueWait.notify_one();
+	}
+	void MessageHandler::ReceivedVerifiedMessage(uint64_t clientID, unsigned char* data, size_t size, size_t offset)
+	{
+		Message mes;
+		mes.data = data;
+		mes.size = size;
+		mes.offset = offset;
+		mes.verified = true;
+		_queue.push_back(mes);
+		_queueWait.notify_one();
+
+		loginfo("TASK: {}", std::string_view{(char*) data + offset, size });
 	}
 	bool MessageHandler::SendMessage(FormID clientFormID, unsigned char* data, size_t size)
 	{

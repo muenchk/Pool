@@ -120,6 +120,7 @@ if(DIASDK_LIBRARIES)
 endif()
 
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
+add_compile_definitions(FLEET_WITH_TPM2_TSS)
 
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")	
@@ -198,6 +199,8 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 			liblzma::liblzma
 			OpenSSL::SSL 
 			OpenSSL::Crypto
+			ncrypt
+			bcrypt
 	)
 else()
 	add_compile_options(add_compile_options("$<$<CONFIG:Debug>:-fsanitize=address -fno-omit-frame-pointer>"))
@@ -212,6 +215,10 @@ else()
 		Boost::thread
 		OpenSSL::SSL 
 		OpenSSL::Crypto
+		tss2-esys
+		tss2-mu
+		tss2-tctildr
+		tss2-rc
 	)
 endif()
 

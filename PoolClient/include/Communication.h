@@ -17,7 +17,7 @@ namespace ClientN
 	public:
 		Communication();
 
-		void HandleMessage(CommonLib::Network::Functions::IMessage* message);
+		void HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified);
 
 		static Communication* GetSingleton();
 

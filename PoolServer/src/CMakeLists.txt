@@ -80,6 +80,7 @@ endif()
 if ("${EnableUI}" STREQUAL "ON")
 	add_compile_definitions(EnableUI)
 endif()
+add_compile_definitions(FLEET_WITH_TPM2_TSS)
 
 add_executable(
 	"${PROJECT_NAME}"

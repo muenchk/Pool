@@ -19,7 +19,7 @@ namespace ClientN
 	{
 		_messageHandler = MessageHandler::GetSingleton();
 	}
-	void Communication::HandleMessage(CommonLib::Network::Functions::IMessage* message)
+	void Communication::HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified)
 	{
 	}
 	Communication* Communication::GetSingleton()

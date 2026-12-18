@@ -1,5 +1,5 @@
 #include "CommonLib/Network/Channel.h"
-
+#include "CommonLib/Logging.h"
 #include "CommonLib/IMessageHandler.h"
 
 
@@ -9,23 +9,29 @@ namespace CommonLib
 	namespace Network
 	{
 
+		namespace
+		{
+			tcp::endpoint remoteOf(tcp::socket& s)
+			{
+				error_code ec;
+				auto ep = s.remote_endpoint(ec);  // not connected yet (client side) => default endpoint
+				return ec ? tcp::endpoint() : ep;
+			}
+		}
+
 		Channel::Channel(tcp::socket socket, asio::ssl::context& ctx, std::chrono::seconds idleTimeout,
-			std::chrono::seconds pingInterval, IMessageHandler* messageHandler) : stream_(std::move(socket), ctx),
+			std::chrono::seconds pingInterval, IMessageHandler* messageHandler) : _endpoint(remoteOf(socket)),
+												 stream_(std::move(socket), ctx),
 												 idle_(stream_.get_executor()),
 												 ping_(stream_.get_executor()),
 												 idleTimeout_(idleTimeout),
-												 pingInterval_(pingInterval),
-												 _messageHandler(messageHandler){
-			//_endpoint = socket.remote_endpoint();
+																				  pingInterval_(pingInterval),
+																				  _messageHandler(messageHandler)
+		{
 		}
 
 		Channel::~Channel()
 		{
-			while (outq_.empty() == false) {
-				auto frame = outq_.get_pop_front();
-				if (frame.has_value())
-					delete frame.value();
-			}
 		}
 
 		void Channel::start(CloseCb onClose)
@@ -42,6 +48,13 @@ namespace CommonLib
 			if (size > kMaxMessage)
 				throw std::length_error("message too large");
 			enqueue(FrameType::Data, buffer, size);
+		}
+
+		void Channel::send(std::string& payload)
+		{
+			if (payload.size() > kMaxMessage)
+				throw std::length_error("message too large");
+			enqueue(FrameType::Data, reinterpret_cast<unsigned char*>(payload.data()), payload.size());
 		}
 
 		void Channel::close()
