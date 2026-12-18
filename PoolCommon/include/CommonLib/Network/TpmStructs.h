@@ -32,6 +32,7 @@ namespace CommonLib
 				std::string spki;  // SubjectPublicKeyInfo of the public key (either type)
 				std::string raw;   // the TPMT_PUBLIC bytes
 				std::string name;  // nameAlg || SHA-256(raw): the TPM "name"
+				uint16_t schemeAlg = 0, schemeHash = 0;  // RSA: the key's fixed signing scheme (0 = TPM_ALG_NULL)
 			};
 
 			// Parses one TPMT_PUBLIC at the start of `data`. If `used` is null the structure must
@@ -68,7 +69,7 @@ namespace CommonLib
 			// Finds a TPMT_SIGNATURE in blob[from, from+window): {offset, length}.
 			std::optional<std::pair<size_t, size_t>> findSignature(const std::string& blob, size_t from, size_t window);
 
-			// Verifies `sig` over `msg` with the attestation key `akSpki` (SHA-256 only).
+			// Verifies `sig` over `msg` with the attestation key `akSpki` (SHA-256, or SHA-1 for RSA AKs).
 			bool verifySignature(const std::string& akSpki, const Signature& sig, const std::string& msg);
 		}
 	}

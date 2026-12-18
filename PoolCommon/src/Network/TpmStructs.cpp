@@ -38,7 +38,7 @@ namespace CommonLib
 					p.spki = p256PointToSpki(p.x, p.y);
 				} else if (p.type == ALG_RSA) {
 					if (const uint16_t sym = r.u16(); sym != ALG_NULL) { r.u16(); r.u16(); }
-					if (r.u16() != ALG_NULL) r.u16();                                          // TPMT_RSA_SCHEME (+ hash)
+					if (const uint16_t sch = r.u16(); sch != ALG_NULL) { p.schemeAlg = sch; p.schemeHash = r.u16(); }  // TPMT_RSA_SCHEME (+ hash)
 					if (r.u16() != 2048)
 						throw std::runtime_error("TPM RSA key is not 2048 bits");
 					uint32_t e = r.u32();
@@ -144,8 +144,10 @@ namespace CommonLib
 				Signature s;
 				s.alg = r.u16();
 				s.hash = r.u16();
-				if (s.hash != ALG_SHA256)
-					throw std::runtime_error("unsupported signature hash (only SHA-256)");
+				// SHA-1 is only accepted for RSA attestation keys whose own (restricted) scheme is SHA-1:
+				// Windows PCP creates its AIKs that way. DeviceRegistry::finish pins it to the AK scheme.
+				if (s.hash != ALG_SHA256 && s.hash != ALG_SHA1)
+					throw std::runtime_error("unsupported signature hash (only SHA-256 / SHA-1)");
 				if (s.alg == ALG_ECDSA) {
 					const std::string rr = r.raw(r.u16()), ss = r.raw(r.u16());
 					s.data = ecdsaRawToDer(rr, ss);
@@ -186,7 +188,7 @@ namespace CommonLib
 					return false;
 				std::unique_ptr<EVP_MD_CTX, D<EVP_MD_CTX_free>> md(EVP_MD_CTX_new());
 				EVP_PKEY_CTX* pctx = nullptr;
-				bool ok = md && EVP_DigestVerifyInit(md.get(), &pctx, EVP_sha256(), nullptr, key.get()) == 1;
+				bool ok = md && EVP_DigestVerifyInit(md.get(), &pctx, sig.hash == ALG_SHA1 ? EVP_sha1() : EVP_sha256(), nullptr, key.get()) == 1;
 				if (ok && sig.alg == ALG_RSAPSS)
 					ok = EVP_PKEY_CTX_set_rsa_padding(pctx, RSA_PKCS1_PSS_PADDING) > 0 &&
 					     EVP_PKEY_CTX_set_rsa_pss_saltlen(pctx, RSA_PSS_SALTLEN_AUTO) > 0;

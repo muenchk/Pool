@@ -61,6 +61,8 @@ int main(int argc, char** argv)
 	Debug::DeathHandler deathhandler;
 #endif
 
+	// Log lines must not get stuck in a buffer when stdout is redirected to a file/pipe or the process is killed.
+	std::cout << std::unitbuf;
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
 
 	auto findPath = [&](std::vector<std::string>& vec) -> std::filesystem::path {

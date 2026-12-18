@@ -48,6 +48,7 @@ namespace CommonLib
 				std::string spkiDer, pqSpkiDer, ekId;
 				// TPM only:
 				std::string credential, nonce, devicePublic, akSpki;
+				uint16_t akSchemeHash = 0;  // hash of the AK's fixed signing scheme (0 = none declared)
 			};
 
 			// Records live in <dir>/devices.txt; vendor EK roots (PEM) in <dir>/ek_roots/.

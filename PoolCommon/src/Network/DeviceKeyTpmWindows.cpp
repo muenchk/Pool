@@ -25,13 +25,16 @@
 #include "CommonLib/Network/DeviceKey.h"
 #include "CommonLib/Network/TpmStructs.h"
 #include "CommonLib/Network/Wire.h"
+#include "CommonLib/Privileges.h"
 
 #define NOMINMAX
 #include <windows.h>
 #include <bcrypt.h>
 #include <ncrypt.h>
+#include <tbs.h>
 
 #include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -65,16 +68,33 @@ namespace CommonLib
 				std::snprintf(b, sizeof b, "0x%08lX", static_cast<unsigned long>(s));
 				return b;
 			}
+			// 0x8028xxxx values are TPM response codes passed through by Windows (TPM 2.0 "format one" codes).
+			std::string describe(SECURITY_STATUS s)
+			{
+				std::string out = hexOf(s);
+				if ((static_cast<unsigned long>(s) & 0xFFFFF000UL) == 0x80280000UL) {
+					switch (static_cast<unsigned long>(s) & 0xFFFUL) {
+					case 0x084: out += " = TPM_RC_VALUE (rejected value; for credential activation Windows returns this when the process is NOT elevated - EK use needs administrator rights)"; break;
+					case 0x095: out += " = TPM_RC_SIZE (a structure had the wrong size)"; break;
+					case 0x08E: case 0x98E: out += " = TPM_RC_AUTH_FAIL (authorization failed)"; break;
+					case 0x09D: out += " = TPM_RC_POLICY_FAIL"; break;
+					case 0x09F: out += " = TPM_RC_INTEGRITY (credential does not match this EK/AIK name)"; break;
+					case 0x400: out += " = command blocked by Windows (TBS policy)"; break;
+					default: break;
+					}
+				}
+				return out;
+			}
 			void check(SECURITY_STATUS s, const char* what)
 			{
 				if (s != ERROR_SUCCESS)
-					throw std::runtime_error(std::string("CNG/TPM: ") + what + " failed (" + hexOf(s) + ")");
+					throw std::runtime_error(std::string("CNG/TPM: ") + what + " failed (" + describe(s) + ")");
 			}
 			bool debug() { static const bool d = std::getenv("FLEET_ATTEST_DEBUG") != nullptr; return d; }
 			void dump(const char* what, const std::string& b)
 			{
 				if (debug())
-					loginfo("[attest-debug] {} ({} bytes): {}", std::string(what), std::to_string(b.size()), devkey::toHex(b.substr(0, 96)));
+					loginfo("[attest-debug] {} ({} bytes): {}", std::string(what), std::to_string(b.size()), devkey::toHex(b.substr(0, 2048)));
 			}
 
 			std::string getProp(NCRYPT_HANDLE h, LPCWSTR name)
@@ -83,6 +103,19 @@ namespace CommonLib
 				check(NCryptGetProperty(h, name, nullptr, 0, &cb, 0), "read property");
 				std::string out(cb, '\0');
 				check(NCryptGetProperty(h, name, reinterpret_cast<PBYTE>(out.data()), cb, &cb, 0), "read property");
+				out.resize(cb);
+				return out;
+			}
+			// Single-pass read into a preallocated buffer. Needed for PCP_TPM12_IDACTIVATION: reading that
+			// property EXECUTES TPM2_ActivateCredential, so a size query (null buffer) would fail with
+			// TPM_E_COMMAND_SIZE or consume the one-shot activation.
+			std::string getPropFixed(NCRYPT_HANDLE h, LPCWSTR name, DWORD maxSize = 256)
+			{
+				std::string out(maxSize, '\0');
+				DWORD cb = 0;
+				check(NCryptGetProperty(h, name, reinterpret_cast<PBYTE>(out.data()), maxSize, &cb, 0), "read property");
+				if (cb > maxSize)
+					throw std::runtime_error("CNG/TPM: property larger than buffer");
 				out.resize(cb);
 				return out;
 			}
@@ -175,8 +208,18 @@ namespace CommonLib
 			}
 
 			// ---- enrollment ------------------------------------------------------------------
+			void disableAttestation() override { noAttest_ = true; attested_ = false; }
+
 			std::string enrollmentEvidence() override
 			{
+				if (noAttest_)
+					return {};
+				// The Platform Crypto Provider only lets an elevated process use the EK (credential
+				// activation). From a normal process the TPM answers with a misleading TPM_RC_VALUE.
+				if (!CommonLib::Privileges::IsRunningElevated()) {
+					logwarn("[devkey] TPM attestation needs an elevated (administrator) process on Windows - enrolling as UNATTESTED");
+					return {};
+				}
 				try {
 					return buildEvidence();
 				} catch (const std::exception& e) {
@@ -197,40 +240,30 @@ namespace CommonLib
 				// 1. Credential activation: only a TPM holding both EK and AIK can release the secret.
 				const std::string activation = WireWriter().u16(static_cast<uint16_t>(idObject.size())).raw(idObject)
 				                                   .u16(static_cast<uint16_t>(secret.size())).raw(secret).take();
-				setProp(aik_, kPropIdActivation, activation.data(), static_cast<DWORD>(activation.size()));
-				std::string credential = getProp(aik_, kPropIdActivation);
+				dump("activation blob sent to the TPM", activation);
+				std::string credential;
+				try {
+					setProp(aik_, kPropIdActivation, activation.data(), static_cast<DWORD>(activation.size()));
+					credential = getPropFixed(aik_, kPropIdActivation);  // this is where the TPM executes TPM2_ActivateCredential
+				} catch (const std::exception& e) {
+					throw std::runtime_error(std::string("TPM credential activation was rejected by the TPM: ") + e.what());
+				}
 				dump("activation result", credential);
-				if (credential.size() > 32)
+				// The result may be the bare 32-byte credential or a TPM2B_DIGEST (u16 size prefix).
+				if (credential.size() == 34 && static_cast<uint8_t>(credential[0]) == 0x00 && static_cast<uint8_t>(credential[1]) == 0x20)
+					credential.erase(0, 2);
+				else if (credential.size() > 32)
 					credential.resize(32);  // tolerate padding
 
-				// 2. The AIK signs a TPM2_Certify of the device key over the server's nonce.
+				// 2. The AIK signs a TPM2_Certify of the device key over the server's nonce. NCryptCreateClaim is
+				//    not usable for this: with a TPM key as subject it signs with a key of its own choosing, not
+				//    with our (EK-activated) AIK. So the command goes straight to the TPM through the provider's TBS
+				//    context, using the TPM handles PCP has loaded for the two keys.
 				std::string attest, sigBlob;
-				std::string lastErr = "no claim strategy worked";
-				for (DWORD claimType : { static_cast<DWORD>(NCRYPT_CLAIM_AUTHORITY_AND_SUBJECT), static_cast<DWORD>(NCRYPT_CLAIM_PLATFORM) }) {
-					try {
-						const std::string blob = createClaim(claimType, devkey::enrollmentQualifyingData(nonce, binding_));
-						dump("key attestation claim", blob);
-						auto at = tpm::findAttest(blob);
-						if (!at)
-							throw std::runtime_error("no TPM certify structure in the claim");
-						auto sg = tpm::findSignature(blob, at->first + at->second, 16);
-						if (!sg)
-							sg = tpm::findSignature(blob, 0, blob.size());
-						if (!sg)
-							throw std::runtime_error("no TPM signature in the claim");
-						attest = blob.substr(at->first, at->second);
-						sigBlob = blob.substr(sg->first, sg->second);
-						// Sanity: it must certify OUR device key.
-						if (tpm::parseAttest(attest).certifiedName != devPublic_.name)
-							throw std::runtime_error("claim certifies a different key");
-						break;
-					} catch (const std::exception& e) {
-						lastErr = e.what();
-						attest.clear();
-					}
-				}
-				if (attest.empty())
-					throw std::runtime_error("key attestation failed: " + lastErr);
+				certifyDeviceKey(devkey::enrollmentQualifyingData(nonce, binding_), attest, sigBlob);
+				// Sanity: it must certify OUR device key.
+				if (tpm::parseAttest(attest).certifiedName != devPublic_.name)
+					throw std::runtime_error("TPM certified a different key than the device key");
 
 				return WireWriter().blob(credential).blob(attest).blob(sigBlob).take();
 			}
@@ -241,6 +274,7 @@ namespace CommonLib
 				// EK (RSA-2048) as a synthesized TCG-template TPM2B_PUBLIC, plus its certificate.
 				const std::string ekBlob = getProp(prov_, kPropEkPub);
 				dump("EK public", ekBlob);
+				dump("EK public SHA-256 (compare with Get-TpmEndorsementKeyInfo)", devkey::sha256(ekBlob));
 				std::string n, e, ekPub;
 				if (parseRsaBlob(ekBlob, n, e)) {
 					ekPub = tpm::makeRsaEkTpm2bPublic(n);
@@ -282,6 +316,7 @@ namespace CommonLib
 					for (const auto& b : sources) {
 						dump("AIK source blob", b);
 						if (auto p = tpm::findPublic(b, akSpki)) {
+							akPublic_ = *p;
 							akPublic = WireWriter().u16(static_cast<uint16_t>(p->raw.size())).raw(p->raw).take();
 							break;
 						}
@@ -327,6 +362,60 @@ namespace CommonLib
 				}
 			}
 
+			// TPM2_Certify(objectHandle = device key, signHandle = AIK) sent through PCP's TBS context.
+			// Both keys use password authorisation with an empty value (PCP keys are created that way).
+			void certifyDeviceKey(const std::string& qualifying, std::string& attest, std::string& signature)
+			{
+				openAik();
+				auto handleOf = [](NCRYPT_HANDLE h) {
+					const std::string v = getProp(h, L"PCP_PLATFORMHANDLE");
+					if (v.size() < 4)
+						throw std::runtime_error("PCP did not return a TPM handle");
+					uint32_t x = 0;
+					std::memcpy(&x, v.data(), 4);
+					return x;
+				};
+				const std::string ctxBytes = getProp(prov_, L"PCP_PLATFORMHANDLE");  // the provider's TBS context
+				TBS_HCONTEXT ctx = 0;
+				if (ctxBytes.size() < sizeof ctx)
+					throw std::runtime_error("PCP did not return a TBS context");
+				std::memcpy(&ctx, ctxBytes.data(), sizeof ctx);
+				const uint32_t dev = handleOf(key_), aik = handleOf(aik_);
+
+				constexpr uint32_t kRsPw = 0x40000009, kCcCertify = 0x00000148;
+				WireWriter body;
+				body.u32(dev).u32(aik);
+				body.u32(2 * 9);  // authorization area: two empty password sessions
+				for (int i = 0; i < 2; ++i)
+					body.u32(kRsPw).u16(0).u8(0).u16(0);
+				body.u16(static_cast<uint16_t>(qualifying.size())).raw(qualifying);
+				body.u16(tpm::ALG_NULL);  // inScheme: use the AIK's own scheme
+				const std::string cmd = WireWriter().u16(0x8002).u32(static_cast<uint32_t>(10 + body.str().size())).u32(kCcCertify).raw(body.str()).take();
+
+				std::string rsp(4096, '\0');
+				UINT32 rspLen = static_cast<UINT32>(rsp.size());
+				const TBS_RESULT tr = Tbsip_Submit_Command(ctx, TBS_COMMAND_LOCALITY_ZERO, TBS_COMMAND_PRIORITY_NORMAL,
+					reinterpret_cast<const BYTE*>(cmd.data()), static_cast<UINT32>(cmd.size()), reinterpret_cast<PBYTE>(rsp.data()), &rspLen);
+				if (tr != TBS_SUCCESS)
+					throw std::runtime_error("TBS submit failed (" + hexOf(static_cast<SECURITY_STATUS>(tr)) + ")");
+				rsp.resize(rspLen);
+				dump("TPM2_Certify response", rsp);
+
+				WireReader r(rsp);
+				const uint16_t tag = r.u16();
+				r.u32();  // total size
+				const uint32_t rc = r.u32();
+				if (rc != 0)
+					throw std::runtime_error("TPM2_Certify failed (" + describe(static_cast<SECURITY_STATUS>(0x80280000UL | rc)) + ")");
+				if (tag != 0x8002)
+					throw std::runtime_error("unexpected TPM response tag");
+				const uint32_t paramSize = r.u32();
+				const std::string params = r.raw(paramSize);
+				WireReader pr(params);
+				attest = pr.raw(pr.u16());
+				signature = pr.raw(pr.remaining());  // TPMT_SIGNATURE
+			}
+
 			std::string createClaim(DWORD claimType, const std::string& nonce)
 			{
 #if defined(NCRYPTBUFFER_CLAIM_KEYATTESTATION_NONCE)
@@ -340,9 +429,9 @@ namespace CommonLib
 				desc.pBuffers = &buf;
 				openAik();
 				DWORD cb = 0;
-				check(NCryptCreateClaim(aik_, key_, claimType, &desc, nullptr, 0, &cb, 0), "create key attestation claim");
+				check(NCryptCreateClaim(key_, aik_, claimType, &desc, nullptr, 0, &cb, 0), "create key attestation claim");
 				std::string out(cb, '\0');
-				check(NCryptCreateClaim(aik_, key_, claimType, &desc, reinterpret_cast<PBYTE>(out.data()), cb, &cb, 0), "create key attestation claim");
+				check(NCryptCreateClaim(key_, aik_, claimType, &desc, reinterpret_cast<PBYTE>(out.data()), cb, &cb, 0), "create key attestation claim");
 				out.resize(cb);
 				return out;
 #else
@@ -364,8 +453,8 @@ namespace CommonLib
 			NCRYPT_PROV_HANDLE prov_ = 0;
 			NCRYPT_KEY_HANDLE key_ = 0, aik_ = 0;
 			std::string spki_, binding_;
-			tpm::Public devPublic_;
-			bool attested_ = false;
+			tpm::Public devPublic_, akPublic_;
+			bool attested_ = false, noAttest_ = false;
 		};
 
 		std::unique_ptr<IDeviceKey> openTpmDeviceKey(const std::filesystem::path& dir, bool create)

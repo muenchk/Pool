@@ -312,7 +312,7 @@ asio::awaitable<void> Server::authenticateDevice(Channel& ch, const DeviceRecord
 
 	Frame hello = co_await readFrame(ch.stream(), 256);
 	static const std::string tag = "HELLO\n";
-	if (hello.type != FrameType::Data || tag.size() < hello.size || memcmp(hello.payload, tag.data(), tag.size()) != 0) 
+	if (hello.type != FrameType::Data || tag.size() > hello.size || memcmp(hello.payload, tag.data(), tag.size()) != 0) 
 		// if the message isn't long enough for tag to fit in this is a miss
 		// also the first 5 letters have to be the tag
 		throw std::runtime_error("expected HELLO");

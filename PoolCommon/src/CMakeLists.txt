@@ -201,6 +201,7 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 			OpenSSL::Crypto
 			ncrypt
 			bcrypt
+			tbs
 	)
 else()
 	add_compile_options(add_compile_options("$<$<CONFIG:Debug>:-fsanitize=address -fno-omit-frame-pointer>"))

@@ -60,6 +60,9 @@ namespace CommonLib
 			// Public key (DER) of the post-quantum device key that must be bound into the TPM
 			// attestation session (see devkey::enrollmentQualifyingData). Call before enrollmentEvidence().
 			virtual void setEnrollmentBinding(const std::string& /*pqPublicKeyDer*/) {}
+			// Give up TPM attestation: enrollmentEvidence() then returns nothing and the server records
+			// the key as Unattested (or refuses it if it requires a TPM-attested key).
+			virtual void disableAttestation() {}
 		};
 
 		enum class DeviceKeyPolicy

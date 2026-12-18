@@ -253,6 +253,7 @@ namespace CommonLib
 			if (!spkiDer.empty() && spkiDer != p.spkiDer)
 				throw std::runtime_error("device public key does not match the TPM key");
 			p.akSpki = ak.spki;
+			p.akSchemeHash = ak.schemeHash;
 			p.devicePublic = dev.raw;
 			p.ekId = toHex(sha256(ek.raw));
 			p.trust = ekCertChains(ekCert, ek.spki, dir_ / "ek_roots") ? TrustLevel::TpmAttested : TrustLevel::TpmUnverifiedEk;
@@ -286,6 +287,10 @@ namespace CommonLib
 
 			// 2. The AK (a restricted, TPM-resident key) signed this TPMS_ATTEST.
 			const tpm::Signature sig = tpm::parseSignature(sigBlob);
+			// A restricted AK can only sign with its own scheme, so the hash must be exactly that one
+			// (no downgrade from the SHA-256 default unless the TPM key itself is bound to SHA-1).
+			if (sig.hash != (p.akSchemeHash ? p.akSchemeHash : tpm::ALG_SHA256))
+				throw std::runtime_error("certify signature uses a hash other than the AK scheme");
 			if (!tpm::verifySignature(p.akSpki, sig, attest))
 				throw std::runtime_error("certify signature invalid");
 

@@ -13,6 +13,7 @@
 #include "MessageHandler.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <random>
 
 using namespace CommonLib::Network;
@@ -138,10 +139,32 @@ asio::awaitable<void> ClientConnection::enrollCo(std::string token)
 
 void ClientConnection::enroll(const std::string& token)
 {
-	std::exception_ptr err;
-	asio::co_spawn(ioc_, enrollCo(token), [&err](std::exception_ptr e) { err = e; });
-	ioc_.restart();
-	ioc_.run();
+	auto attempt = [&]() -> std::exception_ptr {
+		std::exception_ptr err;
+		asio::co_spawn(ioc_, enrollCo(token), [&err](std::exception_ptr e) { err = e; });
+		ioc_.restart();
+		ioc_.run();
+		return err;
+	};
+
+	std::exception_ptr err = attempt();
+
+	// A Windows TPM key whose attestation fails (PCP behaves differently across TPMs/firmware) can
+	// still be enrolled WITHOUT attestation. The enrollment token is only burned by a successful
+	// enrollment, so it can be reused for this second attempt. The server records the key as
+	// Unattested - and refuses it if it requires a TPM-attested key (FLEET_MIN_TRUST >= 1).
+	// Disable with FLEET_ATTEST_FALLBACK=0.
+	const char* fb = std::getenv("FLEET_ATTEST_FALLBACK");
+	if (err && devkey_.key().kind() == DeviceKeyKind::TpmWindows && !(fb && std::string(fb) == "0")) {
+		try {
+			std::rethrow_exception(err);
+		} catch (const std::exception& e) {
+			logwarn("[client] enrollment with TPM attestation failed: {}", std::string(e.what()));
+		}
+		logwarn("[client] retrying WITHOUT attestation: the server will record this device as UNATTESTED");
+		devkey_.key().disableAttestation();
+		err = attempt();
+	}
 	if (err)
 		std::rethrow_exception(err);
 }
@@ -185,14 +208,14 @@ void ClientConnection::send(std::string message)
 {
 	std::shared_ptr<Channel> chan = channel_.load();
 	if (!chan) {
-		loginfo("[client] not connected, message dropped");
-		return;
-	}
-	try {
+			loginfo("[client] not connected, message dropped");
+			return;
+		}
+		try {
 		chan->send(message);
-	} catch (const std::exception& e) {
-		loginfo("[client] send failed: {}", e.what());
-	}
+		} catch (const std::exception& e) {
+			loginfo("[client] send failed: {}", e.what());
+		}
 }
 
 asio::awaitable<std::string> ClientConnection::verifyServer(Channel& ch)
@@ -263,7 +286,7 @@ void ClientConnection::ReceivedMessage(uint64_t, unsigned char* data, size_t siz
 		}
 		ClientN::MessageHandler::GetSingleton()->ReceivedVerifiedMessage(0, data, size, offset);
 		return;
-	} 
+	}
 	ClientN::MessageHandler::GetSingleton()->ReceivedMessage(0, data, size);
 }
 
