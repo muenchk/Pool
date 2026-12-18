@@ -56,7 +56,7 @@ namespace CommonLib
 				need(n);
 				size_t tmp = pos_;
 				pos_ += n;
-				return { pos_, n };
+				return { tmp, n };  // offset of the first payload byte (before advancing), and its length
 			}
 			size_t remaining() const { return in_.size() - pos_; }
 			void expectEnd() const { if (pos_ != in_.size()) throw std::runtime_error("malformed message (trailing data)"); }

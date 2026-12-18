@@ -198,7 +198,9 @@ namespace CommonLib
 				throw std::runtime_error("replayed or out-of-order task");
 			writeFile(dir_ / "task_seq.txt", std::to_string(seq), 0600);  // persist BEFORE acting on it
 			lastSeq_ = seq;
-			return payload;
+			// payload.first is relative to `body`, which starts after the prefix and the u32 length of the outer blob:
+			// return the offset relative to the start of the whole message so callers can index their buffer.
+			return { kTaskPrefixLength + 4 + payload.first, payload.second };
 		}
 	}
 }

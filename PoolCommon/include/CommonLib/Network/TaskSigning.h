@@ -77,7 +77,7 @@ namespace CommonLib
 			bool enabled() const;  // false if no task key pair has been provisioned
 
 			// `message` points to `length` bytes received from the server (as produced by
-			// TaskSigner::sign). Returns the payload bytes or throws std::runtime_error with the reason.
+			// TaskSigner::sign). Returns {offset, length} of the payload inside `message`, or throws std::runtime_error with the reason.
 			std::pair<size_t, size_t> verifyRed(unsigned char* message, size_t length, const std::string ownAgentName);
 			std::pair<size_t, size_t> verify(unsigned char* message, size_t length, const std::string& ownAgentName);
 
