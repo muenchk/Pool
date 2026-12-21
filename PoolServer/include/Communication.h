@@ -1,5 +1,8 @@
 #pragma once
 
+#pragma push_macro("SendMessage")
+#undef SendMessage
+
 #include "CommonLib/Network/Communication.h"
 
 #include "ObjectRegistry.h"
@@ -31,6 +34,15 @@ namespace ServerN
 
 		ICorrespondence* EnsureCorrespondence(FormID clientID, uint64_t correspondenceID);
 		uint64_t CreateCorrespondence(FormID clientID, ICorrespondence* corr, bool& error);
+		void DeleteCorrespondence(FormID clientID, uint64_t correspondenceID);
+		void RunCorrespondence(ICorrespondence* correspondence);
+
+		void SendMessage(FormID clientID, IMessage* message);
+
+	private:
+		// ------------ private Handlers ------------
+		void StoreClientInfo(FormID clientID, Utility::SystemLimits& limits);
+		void StoreClientStats(FormID clientID, Utility::SystemUsage& usage);
 
 	private:
 		// ----------------------------- Message Handlers -----------------------------
@@ -59,5 +71,9 @@ namespace ServerN
 		void Update(std::chrono::nanoseconds timePassed);
 
 		bool RequestClientInfo(FormID client);
+
+		bool RequestClientStats(FormID client);
 	};
 }
+
+#pragma pop_macro("SendMessage")

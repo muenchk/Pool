@@ -64,8 +64,6 @@ namespace CommonLib
 				{
 					return IMessage::GetDataSize()        // base size
 					       + 2                            // version
-					       + Buffer::_sizeof(os)          // os
-					       + Buffer::_sizeof(systemName)  // systemName
 					       + limits.GetDataSize() // system limits
 						;
 				}
@@ -77,8 +75,6 @@ namespace CommonLib
 					uint16_t vers = buffer.Read<uint16_t>();
 					switch (vers) {
 					case 0x1:
-						os = buffer.Read<std::string>();
-						systemName = buffer.Read<std::string>();
 						limits.ReadData(buffer);
 						return true;
 					default:
@@ -90,8 +86,6 @@ namespace CommonLib
 				{
 					SAVE_WRITE_EXPR(IMessage::WriteData(buffer));
 					SAVE_WRITE(buffer, uint16_t, version);
-					SAVE_WRITE(buffer, std::string, os);
-					SAVE_WRITE(buffer, std::string, systemName);
 					SAVE_WRITE_EXPR(limits.WriteData(buffer));
 					return true;
 				}

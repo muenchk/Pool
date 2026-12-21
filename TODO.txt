@@ -1,0 +1,100 @@
+What can the agent do?
+	The agent can send status information to the server
+	The agent can send system logs to the server
+	The agent can receive an application update from the server (build using AI)
+
+	The agent can execute a program
+		The agent can decide whether the program execution was successful
+		The agent can retrieve necessary data from the server
+		The agent can write back data to the server
+	The agent has certain build-in functionality 
+		- shutdown, reboot, simple update
+
+What can the client do?
+	The client can retrieve information about Computers from the server
+	The client can retrieve information about active connections (stored in Computer) from the server
+	The client can create Execution Templates that contain one or more executions.
+		The client can define oracles for execution templates, that:
+			1. decide whether a particular execution was a success
+			2. decide which execution to execute next (they may create a tree
+			3. decide to end the execution chain
+			4. decide whether the execution chain was successful or failed
+			5. analyze the output of the prior execution.
+	The client dispatch executions to certain agents
+	The client can delegate computational work to certain agents
+	The client can instruct the server to retrieve certain data from an agent
+	The client can Create Execution schedules
+	The client can create Immediate Executions
+		they are run immediately on the affected machines, they will start a machine / reboot a machine if they are not available in the current configuration
+	The client can manually send start / shutdown / reboot into OS requests that will be executed immediately
+	The client can create mandatory schedules that are executed at the precise time the client defines without regard for administrative schedules
+		
+
+Execution Schedules:
+	An execution schedule contains a specific day / week day / day of month and a time / time interval 
+	An execution schedule runs either once, or repeatedly according to the schedule
+	An execution schedule contains an execution template that will be executed
+	An execution schedule contains a list of machines to run on
+		And whether to run on one or more machines that are free, or on all machines
+		or whether it MUST be executed on all machines
+	An execution schedule contains which operating system must be active on the machines
+
+Administrative Schedule:
+	A schedule that defines at which times regular execution schedules may be executed on the machines 
+		includes computing jobs as well as normal execution schedules
+	Defines "work hours" - during work hours no scheduled executions and tasks may be run on the machine
+
+Execution Scheduler:
+	Knows all the execution schedules
+	runs an algorithm that decides which schedule will be executed on which machine
+	will decide which machine to boot / not boot, and under which circumstances they should be booted
+	will decide in which order the schedules run
+	will schedule in such way that the computer has to restart the least amount of times
+	requests machine uptimes from the computer manager
+
+ComputerManager:
+	Knows administrative schedules and "work hours"
+	Reponsible for physical management of the machines.
+	Starts or shuts down machines
+	
+computational tasks / execution tasks
+
+
+What can the server do?
+	The server can request status from the agent
+	The server can send computational work to the agent (how exactly? they would need to use the same code?) [shared objects via pluginmanager]?
+	The server can tell an agent to execute a certain program
+	The server can tell an agent to execute a program chain
+	The server can establish an interactive shell session with the client
+	The server can reboot the agents computer
+
+
+
+
+
+
+Agent - Conputer mapping
+Computer: 
+	A computer describes a physical device. A computer can have only exactly one active connection with an agent
+	A computer can have multiple registered operating systems
+	A computer can have one registered Agent (including Keys) for each operating system
+Agent:
+	An Agent is identified by their certificate and TPM information
+	Special agents can block any foreign interference (compute, execution commands) - they exist solely for authentication
+Client:
+	A client is independent of computer association
+	They can connect from any authenticated computer using the computers credentials.
+	Runs in user space and backpacks on the installed agents connection?????
+	A user has to use their credentials to log in.
+
+
+
+
+
+
+
+
+
+
+
+

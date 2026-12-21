@@ -1,8 +1,13 @@
 #include "Communication.h"
+#include "MessageHandler.h"
+
+#pragma push_macro("SendMessage")
+#undef SendMessage
 
 using ServerFunctions = CommonLib::Network::ServerFunctions;
 using ClientFunctions = CommonLib::Network::ClientFunctions;
 
+using namespace CommonLib::Network;
 using namespace CommonLib::Network::Functions;
 
 namespace ServerN
@@ -92,17 +97,28 @@ namespace ServerN
 	}
 	bool Communication::RequestClientInfo(FormID client)
 	{
-		IMessage* message = Client::ClientInfoRequest::Create();
+		Functions::Client::ClientInfoRequest* message = static_cast<Functions::Client::ClientInfoRequest*>(Functions::Client::ClientInfoRequest::Create());
 		bool error = false;
 		Correspondence* corr = new Correspondence();
 		message->correspondenceID = CreateCorrespondence(client, corr, error);
 		if (!error)
 		{
-			// make message ready to send
-
-			// send message
-
+			SendMessage(client, message);
 			return true;
+		} else {
+			delete corr;
+			return false;
+		}
+	}
+	bool Communication::RequestClientStats(FormID client)
+	{
+		Functions::Client::ClientStatsRequest* message = static_cast<Functions::Client::ClientStatsRequest*>(Functions::Client::ClientStatsRequest::Create());
+		bool error = false;
+		Correspondence* corr = new Correspondence();
+		message->correspondenceID = CreateCorrespondence(client, corr, error);
+		if (!error)
+		{
+			SendMessage(client, message);
 		} else {
 			delete corr;
 			return false;
@@ -134,21 +150,69 @@ namespace ServerN
 		error = true;
 		return 0;
 	}
+	void Communication::DeleteCorrespondence(FormID clientID, uint64_t correspondenceID)
+	{
+		Spinlock guard(_clientCommMapLock);
+		if (auto itr = _clientCommMap.find(clientID); itr != _clientCommMap.end()) {
+			itr->second->DeleteCorrespondence(correspondenceID);
+		}
+	}
+	void Communication::RunCorrespondence(ICorrespondence* correspondence)
+	{
+		if (!correspondence)
+			return;
+		switch (correspondence->GetType())
+		{
+			case CorrespondenceType::None:
+				// Do nothing
+				break;
+			case CorrespondenceType::Callback:
+				{
+					CorrespondenceCallback* callback = dynamic_cast<CorrespondenceCallback*>(correspondence);
+					if (callback && callback->_func) {
+						callback->_func(correspondence);
+					}
+				}
+				break;
+		}
+	}
+	void Communication::SendMessage(FormID clientID, IMessage* message)
+	{
+		Buffer::ArrayBuffer buffer(message->GetDataSize());
+		message->WriteData(buffer);
+		auto [buf, size] = buffer.GetBuffer();
+		MessageHandler::GetSingleton()->SendMessage(clientID, buf, size);
+	}
+	void Communication::StoreClientInfo(FormID clientID, Utility::SystemLimits& limits)
+	{
+		// TODO: save client info
+		std::cout << "Received info for " << Utility::GetHex(clientID) << "with:\n"
+				  << "os: " << limits.osname << "\n"
+				  << "name: " << limits.systemName << "\n"
+				  << "Physical Memory (Used/Avail): " << limits.totalPhysicalMemory << "\n"
+				  << "Virtual Memory (Used/Avail): " << limits.totalVirtualMemory << "\n"
+				  << "CPU Cores: " << limits.logicalCores << "\n"
+				  << "Page Size: " << limits.pageSize << "\n"
+				  << "GPU Info Avail: " << limits.gpuAvailable << "\n"
+				  << "GPU Name: " << (limits.gpuAvailable ? limits.gpuName : "Unknown") << "\n"
+				  << "GPU Memory: " << limits.totalGpuMemory << "\n"
+				  << "\n";
+	}
+	void Communication::StoreClientStats(FormID clientID, Utility::SystemUsage& usage)
+	{
+		// TODO: save client stats
+		std::cout << "Received status for " << Utility::GetHex(clientID)
+				  << " with Physical Memory: " << usage.usedPhysicalMemory << "/" << usage.availablePhysicalMemory
+				  << ", Virtual Memory: " << usage.usedVirtualMemory << "/" << usage.availableVirtualMemory
+				  << ", cpuLoad: " << usage.cpuLoad
+				  << "%, gpuLoad: " << usage.gpuLoad
+				  << "%, gpuMemoryLoad: " << usage.gpuMemoryLoad << "%"
+				  << "\n";
+	}
 	void Communication::Handler_PostClientInfo(FormID clientID, IMessage* message)
 	{
 		if (auto mes = dynamic_cast<Server::ClientInfoPost*>(message)) {
-			// TODO: save client info
-			std::cout << "Received info for " << Utility::GetHex(clientID) << "with:\n"
-					  << "os: " << mes->limits.osname << "\n"
-					  << "name: " << mes->limits.systemName << "\n"
-					  << "Physical Memory (Used/Avail): " << mes->limits.totalPhysicalMemory << "\n"
-					  << "Virtual Memory (Used/Avail): " << mes->limits.totalVirtualMemory << "\n"
-					  << "CPU Cores: " << mes->limits.logicalCores << "\n"
-					  << "Page Size: " << mes->limits.pageSize << "\n"
-					  << "GPU Info Avail: " << mes->limits.gpuAvailable << "\n"
-					  << "GPU Name: " << (mes->limits.gpuAvailable ? mes->limits.gpuName : "Unknown") << "\n"
-					  << "GPU Memory: " << mes->limits.totalGpuMemory << "\n"
-					  << "\n";
+			StoreClientInfo(clientID, mes->limits);
 		} else {
 			logwarn("Received PostClientInfo message of wrong underlying message type");
 		}
@@ -156,33 +220,47 @@ namespace ServerN
 	void Communication::Handler_PostClientStats(FormID clientID, IMessage* message)
 	{
 		if (auto mes = dynamic_cast<Server::ClientStatsPost*>(message)) {
-			// TODO: save client stats
-			std::cout << "Received status for " << Utility::GetHex(clientID)
-					  << " with Physical Memory: " << mes->usage.usedPhysicalMemory << "/" << mes->usage.availablePhysicalMemory
-					  << ", Virtual Memory: " << mes->usage.usedVirtualMemory << "/" << mes->usage.availableVirtualMemory
-					  << ", cpuLoad: " << mes->usage.cpuLoad
-					  << "%, gpuLoad: " << mes->usage.gpuLoad
-					  << "%, gpuMemoryLoad: " << mes->usage.gpuMemoryLoad << "%"
-					  << "\n";
+			if (mes->couldRetrieveValues)
+				StoreClientStats(clientID, mes->usage);
+			else
+				logwarn("Cannot store client stats, as client reports unable to retrieve");
 		} else {
-			logwarn("Received PostClientStatus message of wrong underlying message type");
+			logwarn("Received PostClientStats message of wrong underlying message type");
 		}
 	}
 	void Communication::Handler_RequestClientInfo(FormID clientID, IMessage* message)
 	{
-		if (auto mes = dynamic_cast<Client::ClientInfoResponse*>(message)) {
-			// TODO save client info
+		if (auto mes = dynamic_cast<Functions::Client::ClientInfoResponse*>(message)) {
+			if (auto corr = EnsureCorrespondence(clientID, message->correspondenceID)) {
+				StoreClientInfo(clientID, mes->limits);
+				RunCorrespondence(corr);
+				DeleteCorrespondence(clientID, message->correspondenceID);
+			} else {
+				logwarn("Received unsolicited ClientInfoResponse from the client");
+			}
 		}
 		else {
-			logwarn("Received PostClientStatus message of wrong underlying message type");
+			logwarn("Received RequestClientInfo message of wrong underlying message type");
 		}
 	}
 	void Communication::Handler_RequestClientStats(FormID clientID, IMessage* message)
 	{
-		if (auto mes = dynamic_cast<Client::ClientStatsResponse*>(message)) {
-			// TODO save client info
+		if (auto mes = dynamic_cast<Functions::Client::ClientStatsResponse*>(message)) {
+			if (auto corr = EnsureCorrespondence(clientID, message->correspondenceID)) {
+				if (mes->couldRetrieveValues) {
+					StoreClientStats(clientID, mes->usage);
+					RunCorrespondence(corr);
+					DeleteCorrespondence(clientID, message->correspondenceID);
+				} else {
+					logwarn("Cannot store client stats, as client reports unable to retrieve");
+				}
+			} else {
+				logwarn("Received unsolicited ClientStatsResponse from the client");
+			}
 		} else {
-			logwarn("Received PostClientStatus message of wrong underlying message type");
+			logwarn("Received RequestClientStats message of wrong underlying message type");
 		}
 	}
 }
+
+#pragma pop_macro("SendMessage")

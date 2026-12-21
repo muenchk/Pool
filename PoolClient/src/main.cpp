@@ -6,6 +6,8 @@
 #include "client.h"
 #include "MessageHandler.h"
 #include "Communication.h"
+#include "UI/UIMain.h"
+#include "Settings.h"
 
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -22,31 +24,25 @@ using CertificateManager = CommonLib::Network::CertificateManager;
 using DeviceKeyManager = CommonLib::Network::DeviceKeyManager;
 using DeviceKeyPolicy = CommonLib::Network::DeviceKeyPolicy;
 
-int main(int argc, char** argv)
+static std::shared_ptr<ClientConnection> conn;
+
+int error = -1;
+
+void RunClient(int argc, char** argv, std::shared_ptr<Settings> settings, std::shared_ptr<CommonLib::Data> session)
 {
-#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-	Crash::Install(std::filesystem::current_path().string());
-#elif defined(unix) || defined(__unix__) || defined(__unix)
-	Debug::DeathHandler deathhandler;
-#endif
-
-	std::shared_ptr<CommonLib::ISettings> settings = std::make_shared<CommonLib::ISettings>();
-	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
-
-	if (argc < 4) {
-		std::cerr << "usage: " << argv[0] << " <data_dir> <host> <port> [enrollment_token]\n";
-		return 1;
-	}
-	const std::string host = argv[2];
-	const uint16_t port = static_cast<uint16_t>(std::stoi(argv[3]));
+	const std::string host = settings->GetServerIP();
+	const uint16_t port = settings->GetPort();
 
 	try {
-		CertificateManager certs(argv[1]);
+		if (std::filesystem::exists(settings->GetCertificatePath()) == false)
+			std::filesystem::create_directories(settings->GetCertificatePath());
+		CertificateManager certs(settings->GetCertificatePath());
 
 		// 1. The pinned CA certificate is the trust anchor and must be provisioned beforehand.
 		if (!std::filesystem::exists(certs.caCertPath())) {
-			std::cerr << "missing " << certs.caCertPath() << " - copy the server's ca.crt, server_pq.pub and task_keys/*.pub there first, over an authenticated channel\n";
-			return 1;
+			std::cerr << "missing " << certs.caCertPath() << " - copy the server's ca.crt there first\n";
+			error = 1;
+			return;
 		}
 
 		// 2. Own keypair for TLS (generated locally; the private key never leaves this machine).
@@ -69,17 +65,18 @@ int main(int argc, char** argv)
 
 		// 3. Certificate: reuse if valid, otherwise enroll with the one-time token.
 		if (!certs.hasValidClientCert()) {
-			if (argc < 5) {
+			if (argc < 2) {
 				std::cerr << "no valid client certificate - run again with an enrollment token\n";
-				return 1;
+				error = 1;
+				return;
 			}
 			loginfo("[client] enrolling...");
-			conn->enroll(argv[4]);
+			conn->enroll(argv[1]);
 			loginfo("[client] enrollment successful, certificate stored");
 		}
 
 		// 4. Application traffic: say hello on every (re)connect, then report status every 10 s.
-		conn->onConnect([&conn] { Communication::GetSingleton()->PostClientInfo(); });
+		conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
 
 		int counter = 0;
 		asio::steady_timer ticker(conn->io());
@@ -112,7 +109,79 @@ int main(int argc, char** argv)
 	} catch (const std::exception& e) {
 		logcritical("fatal: {}", e.what());
 		MessageHandler::GetSingleton()->StopAsyncHandler();
-		return 1;
+		error = 1;
+		return;
 	}
 	MessageHandler::GetSingleton()->StopAsyncHandler();
+	error = 0;
+}
+
+#include <csignal>
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#else
+//#	include <signal.h>
+extern "C" void signal_callback_handler(int signum)
+{
+	printf("Caught signal SIGSEGV %d\n", signum);
+	std::cout << boost::stacktrace::stacktrace();
+}
+#endif
+
+int main(int argc, char** argv)
+{
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+	Crash::Install(std::filesystem::current_path().string());
+#elif defined(unix) || defined(__unix__) || defined(__unix)
+	Debug::DeathHandler deathhandler;
+#endif
+
+	
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+#else
+#	define _XOPEN_SOURCE 700
+	//#	include <features.h>
+	//#	include <signal.h>
+	//#   include <stdio.h>
+	//    #include <stdlib.h>
+	//   #include <unistd.h>
+	//struct signaction action
+	//{
+	//	SIG_IGN
+	//};
+	//sigaction(SIGPIPE, &(action), NULL);
+	loginfo("install signal handler for SIGPIPE");
+	//signal(SIGPIPE, signal_callback_handler);
+	//struct sigaction act;
+	//memset(&act, 0, sizeof(act));
+	//act.sa_handler = SIG_IGN;
+	//act.sa_flags = SA_RESTART;
+	//int r = sigaction(SIGPIPE, &act, NULL);
+	//if (r)
+	//	logcritical("error sigaction");
+	std::signal(SIGPIPE, signal_callback_handler);
+#endif
+#if defined(unix) || defined(__unix__) || defined(__unix)
+	loginfo("install signal handler for SIGPIPE unix");
+	std::signal(SIGPIPE, SIG_IGN);
+//std::signal(SIGSEGV, signal_callback_handler);
+#endif
+
+	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
+	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+
+	std::thread th(std::bind(RunClient, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4), argc, argv, settings, session);
+	// if error is set to 1 -> error in connection establishment etc.
+	// if error is set to 0 -> exited successfully
+	// if error < 0 -> nothing yet
+
+
+	ClientN::UI::GetSingleton()->Main();
+
+	if (conn)
+		conn->stop();
+
+	if (th.joinable())
+		th.join();
+
+	return 0;
 }

@@ -136,9 +136,6 @@ namespace CommonLib
 				{
 					static const uint16_t version = 0x1;
 				public:
-					std::string os = "";
-					std::string systemName = "";
-
 					Utility::SystemLimits limits;
 
 					ClientInfoResponse()
@@ -301,7 +298,7 @@ namespace CommonLib
 			struct CorrespondenceCallback : public ICorrespondence
 			{
 				virtual CorrespondenceType GetType() { return CorrespondenceType::Callback; }
-				std::function<void(Correspondence*)> _func;
+				std::function<void(ICorrespondence*)> _func;
 			};
 
 			struct ClientCommInfo

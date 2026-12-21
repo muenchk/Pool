@@ -56,9 +56,6 @@ namespace ClientN
 
 		Utility::SystemLimits;
 
-
-		message->os = Utility::GetOSString();
-		message->systemName = Utility::GetHostName();
 		message->limits = limits;
 
 		Buffer::ArrayBuffer buffer(message->GetDataSize());
