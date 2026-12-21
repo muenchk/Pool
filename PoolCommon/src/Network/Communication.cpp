@@ -1,5 +1,6 @@
 #include "CommonLib/Network/Communication.h"
 #include "CommonLib/Network/UserMessages.h"
+#include "CommonLib/Network/ServerMessages.h"
 #include "CommonLib/Data.h"
 #include "CommonLib/Utility.h"
 
@@ -31,6 +32,14 @@ namespace CommonLib
 			RegisterFunction(Functions::Server::LoginResponse);
 			RegisterFunction(Functions::Server::CreateUserResponse);
 			RegisterFunction(Functions::Server::GrantPermissionsResponse);
+			RegisterFunction(Functions::Client::DeleteUserRequest);
+			RegisterFunction(Functions::Server::DeleteUserResponse);
+			RegisterFunction(Functions::Client::ListUsersRequest);
+			RegisterFunction(Functions::Server::ListUsersResponse);
+			RegisterFunction(Functions::Client::OverviewRequest);
+			RegisterFunction(Functions::Server::OverviewResponse);
+			RegisterFunction(Functions::Client::LogoutRequest);
+			RegisterFunction(Functions::Server::LogoutResponse);
 		}
 
 

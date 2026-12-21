@@ -62,6 +62,10 @@ namespace ServerN
 		void Handler_Login(uint64_t connectionID, IMessage* message);
 		void Handler_CreateUser(uint64_t connectionID, IMessage* message);
 		void Handler_GrantPermissions(uint64_t connectionID, IMessage* message);
+		void Handler_DeleteUser(uint64_t connectionID, IMessage* message);
+		void Handler_ListUsers(uint64_t connectionID, IMessage* message);
+		void Handler_Overview(uint64_t connectionID, IMessage* message);
+		void Handler_Logout(uint64_t connectionID, IMessage* message);
 
 	public:
 		static Communication* GetSingleton();
@@ -70,6 +74,10 @@ namespace ServerN
 		/// Handles a message from a UI client. Only user management requests are accepted from them.
 		/// </summary>
 		void HandleUserMessage(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);
+		// true if [function] is one of the user management requests (those belong to UI clients only)
+		static bool IsUserFunction(uint64_t function);
+		// Answer a user management request that arrived from a connection enrolled as an agent, so the sender is not left waiting.
+		void RejectUserRequest(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);
 
 		void HandleMessage(FormID client, CommonLib::Network::Functions::IMessage* message);
 

@@ -2,6 +2,8 @@
 
 #include "CommonLib/IMessageHandler.h"
 #include "CommonLib/Network/Computer.h"
+#include "CommonLib/Network/UserMessages.h"
+#include "CommonLib/Network/ServerMessages.h"
 
 using Computer = CommonLib::Network::Computer;
 
@@ -56,6 +58,8 @@ namespace ServerN
 		bool SendToConnection(uint64_t connectionID, unsigned char* data, size_t size);
 		// whether the connection comes from the machine the server runs on (false if the connection is gone)
 		bool IsLocalConnection(uint64_t connectionID);
+		// Fills the connection / device part of the server overview. Device details only if [includeDevices].
+		void FillOverview(CommonLib::Network::Functions::Server::OverviewResponse& overview, bool includeDevices);
 
 		static MessageHandler* GetSingleton();
 

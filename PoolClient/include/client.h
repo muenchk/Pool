@@ -41,7 +41,8 @@ public:
 
 	// Thread-safe. Queued for the current connection; dropped (and logged) if not connected.
 	void send(std::string message);
-	void send(unsigned char* buffer, size_t size);
+	// false if the message could not be handed to a live connection (not connected / send failed)
+	bool send(unsigned char* buffer, size_t size);
 
 	asio::io_context& io() { return ioc_; }
 

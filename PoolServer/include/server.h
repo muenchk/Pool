@@ -42,6 +42,8 @@ public:
 	bool isAgent() const { return role_ == CommonLib::Network::kRoleAgent; }
 	// The connection comes from the machine the server itself runs on.
 	bool isLocal() const { return local_; }
+	// how long this connection has been up
+	uint64_t connectedSeconds() const { return (uint64_t)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - connected_).count(); }
 
 	void send(unsigned char* buffer, size_t size) { channel_->send(buffer, size); }  // thread-safe, queued
 	void disconnect() { channel_->close(); }                                // thread-safe
@@ -55,6 +57,7 @@ private:
 	TrustLevel trust_;
 	std::string role_;
 	bool local_ = false;
+	std::chrono::steady_clock::time_point connected_ = std::chrono::steady_clock::now();
 };
 
 class Server

@@ -3,7 +3,9 @@
 
 #ifdef POOL_CLIENT
 #	include "CommonLib/Network/UserMessages.h"
+#	include "CommonLib/Network/ServerMessages.h"
 #	include "UserSession.h"
+#	include "ServerData.h"
 #	include <openssl/crypto.h>
 #endif
 
@@ -138,6 +140,31 @@ namespace ClientN
 					UserSession::GetSingleton()->OnGrantResponse(r->result, r->permissions, r->message);
 			}
 			break;
+		case ServerFunctions::DeleteUser:
+			if (auto r = dynamic_cast<Server::DeleteUserResponse*>(message)) {
+				if (Answered(message)) {
+					UserSession::GetSingleton()->OnDeleteResponse(r->result, r->message);
+					if (r->result == CommonLib::Network::UserResult::Ok)
+						RequestUsers();
+				}
+			}
+			break;
+		case ServerFunctions::Logout:
+			if (dynamic_cast<Server::LogoutResponse*>(message))
+				Answered(message);  // nothing to do: the local state was cleared when the request was sent
+			break;
+		case ServerFunctions::ListUsers:
+			if (auto r = dynamic_cast<Server::ListUsersResponse*>(message)) {
+				if (Answered(message))
+					ServerData::GetSingleton()->OnUsers(*r);
+			}
+			break;
+		case ServerFunctions::ServerOverview:
+			if (auto r = dynamic_cast<Server::OverviewResponse*>(message)) {
+				if (Answered(message))
+					ServerData::GetSingleton()->OnOverview(*r);
+			}
+			break;
 		default:
 			loginfo("received function {} (verified: {})", message->FunctionType(), verified);
 			break;
@@ -218,6 +245,56 @@ namespace ClientN
 			_info.DeleteCorrespondence(request.correspondenceID);
 			UserSession::GetSingleton()->OnCreateResponse(CommonLib::Network::UserResult::ServerError, 0, "not connected to the server");
 		}
+		return sent;
+	}
+
+	bool Communication::DeleteUser(const std::string& username)
+	{
+		UserSession::GetSingleton()->BeginRequest();
+		Client::DeleteUserRequest request;
+		request.correspondenceID = Expect(ServerFunctions::DeleteUser);
+		request.username = username;
+		const bool sent = Send(request);
+		if (!sent) {
+			_info.DeleteCorrespondence(request.correspondenceID);
+			UserSession::GetSingleton()->OnDeleteResponse(CommonLib::Network::UserResult::ServerError, "not connected to the server");
+		}
+		return sent;
+	}
+
+	void Communication::Logout()
+	{
+		// Whatever the server says, this client no longer acts as that user: drop everything still pending, so late
+		// answers to earlier requests cannot fill the UI again, and only then register the logout itself.
+		_info.Clear();
+		ServerData::GetSingleton()->Reset();
+		UserSession::GetSingleton()->Reset("signed out");
+
+		Client::LogoutRequest request;
+		request.correspondenceID = Expect(ServerFunctions::Logout);
+		if (!Send(request))
+			_info.DeleteCorrespondence(request.correspondenceID);
+	}
+
+	bool Communication::RequestOverview()
+	{
+		Client::OverviewRequest request;
+		request.correspondenceID = Expect(ServerFunctions::ServerOverview);
+		ServerData::GetSingleton()->OverviewRequested();
+		const bool sent = Send(request);
+		if (!sent)
+			_info.DeleteCorrespondence(request.correspondenceID);
+		return sent;
+	}
+
+	bool Communication::RequestUsers()
+	{
+		Client::ListUsersRequest request;
+		request.correspondenceID = Expect(ServerFunctions::ListUsers);
+		ServerData::GetSingleton()->UsersRequested();
+		const bool sent = Send(request);
+		if (!sent)
+			_info.DeleteCorrespondence(request.correspondenceID);
 		return sent;
 	}
 

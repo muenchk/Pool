@@ -37,6 +37,8 @@ namespace ServerN
 						std::unique_ptr<CommonLib::Network::Functions::IMessage> owned(imessage);
 						if (message.fromUserClient)
 							communication->HandleUserMessage(message.connectionID, imessage);
+						else if (Communication::IsUserFunction(imessage->FunctionType()))
+							communication->RejectUserRequest(message.connectionID, imessage);
 						else
 							communication->HandleMessage(message.clientFormID, imessage);
 					}
@@ -114,6 +116,39 @@ namespace ServerN
 		if (auto itr = _clientMap.find(connectionID); itr != _clientMap.end())
 			return itr->second->isLocal();
 		return false;
+	}
+	void MessageHandler::FillOverview(CommonLib::Network::Functions::Server::OverviewResponse& overview, bool includeDevices)
+	{
+		overview.uiClientsOnline = 0;
+		overview.agentsOnline = 0;
+		overview.agents.clear();
+		{
+			Spinlock guard(_clientMapLock);
+			for (auto& [id, client] : _clientMap) {
+				if (!client->isAgent()) {
+					overview.uiClientsOnline++;
+					continue;
+				}
+				overview.agentsOnline++;
+				if (includeDevices) {
+					CommonLib::Network::Functions::Server::AgentInfo info;
+					info.name = client->name();
+					info.address = client->address();
+					info.trust = CommonLib::Network::toString(client->trust());
+					info.connectedSeconds = client->connectedSeconds();
+					overview.agents.push_back(std::move(info));
+				}
+			}
+		}
+		std::sort(overview.agents.begin(), overview.agents.end(), [](auto& a, auto& b) { return a.name < b.name; });
+		if (includeDevices) {
+			Spinlock guard(_computersLock);
+			overview.computersKnown = (uint32_t)_computers.size();
+		} else {
+			overview.agentsOnline = 0;  // device figures are only for those who may see devices
+			overview.computersKnown = 0;
+		}
+		overview.hasDeviceInfo = includeDevices;
 	}
 	bool MessageHandler::SendToConnection(uint64_t connectionID, unsigned char* data, size_t size)
 	{

@@ -38,6 +38,12 @@ namespace ClientN
 	}
 	uint16_t Settings::GetPort()
 	{
+		// optional override (testing / several servers side by side), same variable the server uses
+		if (const char* p = std::getenv("FLEET_SERVER_PORT")) {
+			const int v = std::atoi(p);
+			if (v > 0 && v < 65536)
+				return static_cast<uint16_t>(v);
+		}
 		return 30000;
 	}
 	std::string ClientN::Settings::GetServerIP()

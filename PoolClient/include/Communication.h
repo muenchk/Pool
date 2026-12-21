@@ -62,6 +62,13 @@ namespace ClientN
 		bool Login(const std::string& username, std::string& password);
 		bool CreateUser(const std::string& username, const std::string& fullname, std::string& password, uint64_t permissions);
 		bool GrantPermissions(const std::string& username, uint64_t permissions);
+		// Deleting needs the DeleteUser permission; on success the user list is refreshed.
+		bool DeleteUser(const std::string& username);
+		// Ends the login: the local state is cleared at once (the UI returns to the sign-in screen) and the server is told to forget the login.
+		void Logout();
+		// Answers arrive in ServerData.
+		bool RequestOverview();
+		bool RequestUsers();
 		// Forgets all pending requests (call when the connection changes): no answer can belong to them any more.
 		void ResetCorrespondences() { _info.Clear(); }
 #endif

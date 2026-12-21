@@ -1,11 +1,14 @@
 /*
-* Messages used by the UI client to log in and manage user accounts on the server.
+* Messages used by the UI client to log in, log out and manage user accounts on the server.
 * Only UI clients (enrolled with role "client") may send them; agents never do.
+* (Server status messages live in ServerMessages.h.)
 */
 
 #pragma once
 
 #include "CommonLib/Network/Communication.h"
+
+#include <vector>
 
 namespace CommonLib
 {
@@ -115,6 +118,54 @@ namespace CommonLib
 					bool WriteData(Buffer::ArrayBuffer& buffer) override;
 					static IMessage* Create() { return new GrantPermissionsRequest; }
 				};
+
+				/// <summary>
+				/// Delete a user account (requires the DeleteUser permission; never the Administrator, never oneself;
+				/// deleting an admin (GrantUserPermissions) is reserved for the Administrator).
+				/// </summary>
+				class DeleteUserRequest : public IMessage
+				{
+					static const uint16_t version = 0x1;
+				public:
+					std::string username;
+
+					DeleteUserRequest() { messageType = MessageType::Request; }
+					uint64_t FunctionType() override { return ServerFunctions::DeleteUser; }
+					size_t GetDataSize() override;
+					bool ReadData(Buffer::ArrayBuffer& buffer) override;
+					bool WriteData(Buffer::ArrayBuffer& buffer) override;
+					static IMessage* Create() { return new DeleteUserRequest; }
+				};
+
+				/// <summary>
+				/// End the login of this connection. The connection stays up; a new login is needed afterwards.
+				/// </summary>
+				class LogoutRequest : public IMessage
+				{
+					static const uint16_t version = 0x1;
+				public:
+					LogoutRequest() { messageType = MessageType::Request; }
+					uint64_t FunctionType() override { return ServerFunctions::Logout; }
+					size_t GetDataSize() override;
+					bool ReadData(Buffer::ArrayBuffer& buffer) override;
+					bool WriteData(Buffer::ArrayBuffer& buffer) override;
+					static IMessage* Create() { return new LogoutRequest; }
+				};
+
+				/// <summary>
+				/// Ask for the list of user accounts (needs one of the user management permissions).
+				/// </summary>
+				class ListUsersRequest : public IMessage
+				{
+					static const uint16_t version = 0x1;
+				public:
+					ListUsersRequest() { messageType = MessageType::Request; }
+					uint64_t FunctionType() override { return ServerFunctions::ListUsers; }
+					size_t GetDataSize() override;
+					bool ReadData(Buffer::ArrayBuffer& buffer) override;
+					bool WriteData(Buffer::ArrayBuffer& buffer) override;
+					static IMessage* Create() { return new ListUsersRequest; }
+				};
 			}
 
 			namespace Server
@@ -166,6 +217,32 @@ namespace CommonLib
 				using LoginResponse = UserResponse<ServerFunctions::Login>;
 				using CreateUserResponse = UserResponse<ServerFunctions::CreateUser>;
 				using GrantPermissionsResponse = UserResponse<ServerFunctions::GrantPermissions>;
+				using DeleteUserResponse = UserResponse<ServerFunctions::DeleteUser>;
+				using LogoutResponse = UserResponse<ServerFunctions::Logout>;
+
+				struct UserInfo
+				{
+					std::string name;
+					std::string fullname;
+					uint64_t permissions = 0;
+					bool isAdministrator = false;
+				};
+
+				class ListUsersResponse : public IMessage
+				{
+					static const uint16_t version = 0x1;
+				public:
+					UserResult result = UserResult::ServerError;
+					std::string message;
+					std::vector<UserInfo> users;
+
+					ListUsersResponse() { messageType = MessageType::Response; }
+					uint64_t FunctionType() override { return ServerFunctions::ListUsers; }
+					size_t GetDataSize() override;
+					bool ReadData(Buffer::ArrayBuffer& buffer) override;
+					bool WriteData(Buffer::ArrayBuffer& buffer) override;
+					static IMessage* Create() { return new ListUsersResponse; }
+				};
 			}
 		}
 	}

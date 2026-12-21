@@ -5,6 +5,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "CommonLib/Network/UserMessages.h"
 #include "Objects/User.h"
@@ -53,6 +54,25 @@ namespace ServerN
 		Result Login(uint64_t connectionID, bool isLocal, const std::string& username, const std::string& password);
 		Result CreateUser(uint64_t connectionID, const std::string& username, const std::string& fullname, const std::string& password, uint64_t permissions);
 		Result GrantPermissions(uint64_t connectionID, const std::string& username, uint64_t permissions);
+		/// <summary>
+		/// Needs DeleteUser. Never the default Administrator, never oneself. Deleting an admin (GrantUserPermissions)
+		/// is reserved for the Administrator, and nobody can delete a user who has permissions they lack themselves.
+		/// The deleted user's logins are ended.
+		/// </summary>
+		Result DeleteUser(uint64_t connectionID, const std::string& username);
+		/// <summary>
+		/// Needs one of the user management permissions (create / grant / delete / change credentials).
+		/// </summary>
+		Result ListUsers(uint64_t connectionID, std::vector<CommonLib::Network::Functions::Server::UserInfo>& out);
+		/// <summary>
+		/// Result Ok with the permissions of the user logged in on [connectionID], or NotLoggedIn.
+		/// </summary>
+		Result Authorize(uint64_t connectionID);
+		/// <summary>
+		/// Ends the login of the connection (the connection itself and its failure counters stay as they are).
+		/// </summary>
+		Result Logout(uint64_t connectionID);
+		uint32_t UserCount();
 
 		/// <summary>
 		/// Forgets the login of a connection that went away.

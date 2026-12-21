@@ -55,7 +55,8 @@ namespace ServerN
 			return nullptr;
 		const std::string key = Lower(username);
 		for (auto& user : _data->GetFormsOfType<User>()) {
-			if (Lower(user->GetName()) == key)
+			// a deleted user stays in memory until the next restart
+			if (!user->IsDeleted() && Lower(user->GetName()) == key)
 				return user;
 		}
 		return nullptr;
@@ -119,7 +120,7 @@ namespace ServerN
 		if (!_data)
 			return {};
 		for (auto& user : _data->GetFormsOfType<User>())
-			if (user->IsDefaultAdministrator())
+			if (!user->IsDeleted() && user->IsDefaultAdministrator())
 				return {};
 
 		// A normal user already called "Administrator" (cannot happen through CreateUser) must not be taken over silently.
@@ -144,7 +145,7 @@ namespace ServerN
 			std::lock_guard<std::mutex> lock(_mutex);
 			if (_data) {
 				for (auto& user : _data->GetFormsOfType<User>()) {
-					if (user->IsDefaultAdministrator()) {
+					if (!user->IsDeleted() && user->IsDefaultAdministrator()) {
 						std::string password = SetupAdministrator(user);
 						_userFailures.erase(Lower(user->GetName()));
 						Persist();
@@ -326,6 +327,13 @@ namespace ServerN
 			r.message = "the Administrator account cannot be changed";
 			return r;
 		}
+		// Nobody raises their own privileges: an admin who could do this would not need the Administrator to make admins.
+		if (target.get() == requester.get()) {
+			logwarn("[users] '{}' tried to grant permissions to their own account", requester->GetName());
+			r.result = UserResult::NotAllowed;
+			r.message = "you cannot change your own permissions";
+			return r;
+		}
 		target->AddPermissions(extra);
 		Persist();
 
@@ -333,6 +341,138 @@ namespace ServerN
 		r.result = UserResult::Ok;
 		r.permissions = target->GetPermissions();
 		return r;
+	}
+
+	UserManager::Result UserManager::DeleteUser(uint64_t connectionID, const std::string& username)
+	{
+		Result r;
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		auto requester = SessionUser(connectionID);
+		if (!requester) {
+			r.result = UserResult::NotLoggedIn;
+			return r;
+		}
+		if (!requester->HasPermission(Perm::DeleteUser)) {
+			r.result = UserResult::NotAllowed;
+			r.message = "you may not delete users";
+			return r;
+		}
+		auto target = ValidUserName(username) ? Find(username) : nullptr;
+		if (!target) {
+			r.result = UserResult::NotFound;
+			return r;
+		}
+		if (target->IsDefaultAdministrator()) {
+			r.result = UserResult::NotAllowed;
+			r.message = "the Administrator account cannot be deleted";
+			return r;
+		}
+		if (target.get() == requester.get()) {
+			r.result = UserResult::NotAllowed;
+			r.message = "you cannot delete your own account";
+			return r;
+		}
+		if (!requester->IsDefaultAdministrator()) {
+			// Admins (GrantUserPermissions) are the Administrator's business, and nobody removes somebody more privileged.
+			if (target->HasPermission(Perm::GrantUserPermissions) || !requester->HasPermission(target->GetPermissions())) {
+				r.result = UserResult::NotAllowed;
+				r.message = "you cannot delete a user with more permissions than you have";
+				return r;
+			}
+		}
+
+		const std::string key = Lower(target->GetName());
+		const std::string name = target->GetName();
+		if (!_data->DeleteFormRaw(target, false)) {
+			r.result = UserResult::ServerError;
+			return r;
+		}
+		// their logins end now
+		for (auto it = _sessions.begin(); it != _sessions.end();) {
+			if (it->second == key)
+				it = _sessions.erase(it);
+			else
+				++it;
+		}
+		_userFailures.erase(key);
+		Persist();
+
+		loginfo("[users] '{}' deleted user '{}'", requester->GetName(), name);
+		r.result = UserResult::Ok;
+		return r;
+	}
+
+	UserManager::Result UserManager::ListUsers(uint64_t connectionID, std::vector<CommonLib::Network::Functions::Server::UserInfo>& out)
+	{
+		Result r;
+		std::lock_guard<std::mutex> lock(_mutex);
+
+		auto requester = SessionUser(connectionID);
+		if (!requester) {
+			r.result = UserResult::NotLoggedIn;
+			return r;
+		}
+		constexpr uint64_t kAnyUserManagement = Perm::CreateNewUser | Perm::GrantUserPermissions | Perm::DeleteUser | Perm::ChangeUserCredentials;
+		if (!requester->HasPermission(Perm::Root) && (requester->GetPermissions() & kAnyUserManagement) == 0) {
+			r.result = UserResult::NotAllowed;
+			r.message = "you may not list users";
+			return r;
+		}
+		out.clear();
+		for (auto& user : _data->GetFormsOfType<User>()) {
+			if (user->IsDeleted())
+				continue;
+			CommonLib::Network::Functions::Server::UserInfo info;
+			info.name = user->GetName();
+			info.fullname = user->GetFullName();
+			info.permissions = user->GetPermissions();
+			info.isAdministrator = user->IsDefaultAdministrator();
+			out.push_back(std::move(info));
+		}
+		std::sort(out.begin(), out.end(), [](auto& a, auto& b) { return Lower(a.name) < Lower(b.name); });
+		r.result = UserResult::Ok;
+		return r;
+	}
+
+	UserManager::Result UserManager::Authorize(uint64_t connectionID)
+	{
+		Result r;
+		std::lock_guard<std::mutex> lock(_mutex);
+		auto requester = SessionUser(connectionID);
+		if (!requester) {
+			r.result = UserResult::NotLoggedIn;
+			return r;
+		}
+		r.result = UserResult::Ok;
+		r.permissions = requester->GetPermissions();
+		return r;
+	}
+
+	UserManager::Result UserManager::Logout(uint64_t connectionID)
+	{
+		Result r;
+		std::lock_guard<std::mutex> lock(_mutex);
+		if (auto it = _sessions.find(connectionID); it != _sessions.end()) {
+			loginfo("[users] '{}' logged out (connection {})", it->second, Utility::GetHex(connectionID));
+			_sessions.erase(it);
+			r.result = UserResult::Ok;
+		} else {
+			r.result = UserResult::NotLoggedIn;
+		}
+		return r;
+	}
+
+	uint32_t UserManager::UserCount()
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+		if (!_data)
+			return 0;
+		uint32_t n = 0;
+		for (auto& user : _data->GetFormsOfType<User>())
+			if (!user->IsDeleted())
+				n++;
+		return n;
 	}
 
 	void UserManager::EndSession(uint64_t connectionID)

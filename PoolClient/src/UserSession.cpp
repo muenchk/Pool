@@ -30,6 +30,11 @@ namespace ClientN
 	UserSession::State UserSession::Get()
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
+		// never leave the UI waiting forever for an answer that is not coming
+		if (_state.busy && std::chrono::steady_clock::now() - _busySince > std::chrono::seconds(20)) {
+			_state.busy = false;
+			_state.status = "no answer from the server (timed out)";
+		}
 		return _state;
 	}
 
@@ -44,6 +49,7 @@ namespace ClientN
 	{
 		std::lock_guard<std::mutex> lock(_mutex);
 		_state.busy = true;
+		_busySince = std::chrono::steady_clock::now();
 		_state.status = "waiting for the server...";
 	}
 
@@ -69,6 +75,13 @@ namespace ClientN
 		std::lock_guard<std::mutex> lock(_mutex);
 		_state.busy = false;
 		_state.status = result == UserResult::Ok ? "user created" : message;
+	}
+
+	void UserSession::OnDeleteResponse(UserResult result, const std::string& message)
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+		_state.busy = false;
+		_state.status = result == UserResult::Ok ? "user deleted" : message;
 	}
 
 	void UserSession::OnGrantResponse(UserResult result, uint64_t permissions, const std::string& message)

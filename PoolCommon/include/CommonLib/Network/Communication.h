@@ -56,6 +56,22 @@ namespace CommonLib
 				/// UI client asks for permissions to be granted to a user
 				/// </summary>
 				GrantPermissions,
+				/// <summary>
+				/// UI client asks for a user account to be deleted
+				/// </summary>
+				DeleteUser,
+				/// <summary>
+				/// UI client asks for the list of user accounts
+				/// </summary>
+				ListUsers,
+				/// <summary>
+				/// UI client asks for the server overview (statistics)
+				/// </summary>
+				ServerOverview,
+				/// <summary>
+				/// UI client logs out (the connection stays)
+				/// </summary>
+				Logout,
 			};
 		};
 

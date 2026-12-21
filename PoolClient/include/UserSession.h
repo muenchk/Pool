@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -46,9 +47,11 @@ namespace ClientN
 		void OnLoginResponse(const std::string& username, CommonLib::Network::UserResult result, uint64_t permissions, const std::string& message);
 		void OnCreateResponse(CommonLib::Network::UserResult result, uint64_t permissions, const std::string& message);
 		void OnGrantResponse(CommonLib::Network::UserResult result, uint64_t permissions, const std::string& message);
+		void OnDeleteResponse(CommonLib::Network::UserResult result, const std::string& message);
 
 	private:
 		std::mutex _mutex;
 		State _state;
+		std::chrono::steady_clock::time_point _busySince;
 	};
 }

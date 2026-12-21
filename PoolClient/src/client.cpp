@@ -190,17 +190,19 @@ void ClientConnection::stop()
 }
 
 
-void ClientConnection::send(unsigned char* buffer, size_t size)
+bool ClientConnection::send(unsigned char* buffer, size_t size)
 {
 	std::shared_ptr<Channel> chan = channel_.load();
 	if (!chan) {
 		loginfo("[client] not connected, message dropped");
-		return;
+		return false;
 	}
 	try {
 		chan->send(buffer, size);
+		return true;
 	} catch (const std::exception& e) {
 		loginfo("[client] send failed: {}", e.what());
+		return false;
 	}
 }
 
@@ -298,8 +300,7 @@ void ClientConnection::ReceivedMessage(uint64_t, unsigned char* data, size_t siz
 #undef SendMessage
 bool ClientConnection::SendMessage(FormID, unsigned char* data, size_t size)
 {
-	send(data, size);
-	return true;
+	return send(data, size);
 }
 #pragma pop_macro("SendMessage")
 

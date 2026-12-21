@@ -86,8 +86,7 @@ namespace ClientN
 	bool MessageHandler::SendMessage(FormID clientFormID, unsigned char* data, size_t size)
 	{
 		if (auto conn = connection.load(); conn) {
-			conn->send(data, size);
-			return true;
+			return conn->send(data, size);
 		}
 		return false;
 	}

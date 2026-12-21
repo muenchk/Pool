@@ -1,6 +1,7 @@
 #include "Communication.h"
 #include "MessageHandler.h"
 #include "CommonLib/Network/UserMessages.h"
+#include "CommonLib/Network/ServerMessages.h"
 #include <openssl/crypto.h>
 
 #pragma push_macro("SendMessage")
@@ -301,6 +302,89 @@ namespace ServerN
 		MessageHandler::GetSingleton()->SendToConnection(connectionID, buf, size);
 	}
 
+	bool Communication::IsUserFunction(uint64_t function)
+	{
+		return function == ServerFunctions::Login || function == ServerFunctions::CreateUser || function == ServerFunctions::GrantPermissions ||
+		       function == ServerFunctions::DeleteUser || function == ServerFunctions::ListUsers || function == ServerFunctions::ServerOverview ||
+		       function == ServerFunctions::Logout;
+	}
+
+	void Communication::RejectUserRequest(uint64_t connectionID, IMessage* message)
+	{
+		if (message->messageType != MessageType::Request)
+			return;
+		const std::string text = "this device is enrolled as an agent, not as a UI client; enroll it with: PoolServer --new-token <name> client";
+		logwarn("connection {} (enrolled as agent) sent a user management request: {}", Utility::GetHex(connectionID), text);
+		UserManager::Result r;
+		r.result = CommonLib::Network::UserResult::NotAllowed;
+		r.message = text;
+		switch (message->FunctionType()) {
+		case ServerFunctions::Login:
+			{
+				if (auto mes = dynamic_cast<Functions::Client::LoginRequest*>(message)) {
+					Wipe(mes->password);
+					Functions::Server::LoginResponse response;
+					Fill(response, r, mes->correspondenceID);
+					SendToConnection(connectionID, response);
+				}
+			}
+			break;
+		case ServerFunctions::CreateUser:
+			{
+				if (auto mes = dynamic_cast<Functions::Client::CreateUserRequest*>(message)) {
+					Wipe(mes->password);
+					Functions::Server::CreateUserResponse response;
+					Fill(response, r, mes->correspondenceID);
+					SendToConnection(connectionID, response);
+				}
+			}
+			break;
+		case ServerFunctions::GrantPermissions:
+			{
+				if (auto mes = dynamic_cast<Functions::Client::GrantPermissionsRequest*>(message)) {
+					Functions::Server::GrantPermissionsResponse response;
+					Fill(response, r, mes->correspondenceID);
+					SendToConnection(connectionID, response);
+				}
+			}
+			break;
+		case ServerFunctions::DeleteUser:
+			{
+				if (auto mes = dynamic_cast<Functions::Client::DeleteUserRequest*>(message)) {
+					Functions::Server::DeleteUserResponse response;
+					Fill(response, r, mes->correspondenceID);
+					SendToConnection(connectionID, response);
+				}
+			}
+			break;
+		case ServerFunctions::Logout:
+			{
+				Functions::Server::LogoutResponse response;
+				Fill(response, r, message->correspondenceID);
+				SendToConnection(connectionID, response);
+			}
+			break;
+		case ServerFunctions::ListUsers:
+			{
+				Functions::Server::ListUsersResponse response;
+				response.correspondenceID = message->correspondenceID;
+				response.result = r.result;
+				response.message = r.message;
+				SendToConnection(connectionID, response);
+			}
+			break;
+		case ServerFunctions::ServerOverview:
+			{
+				Functions::Server::OverviewResponse response;
+				response.correspondenceID = message->correspondenceID;
+				response.result = r.result;
+				response.message = r.message;
+				SendToConnection(connectionID, response);
+			}
+			break;
+		}
+	}
+
 	void Communication::HandleUserMessage(uint64_t connectionID, IMessage* message)
 	{
 		if (message->messageType != MessageType::Request) {
@@ -316,6 +400,18 @@ namespace ServerN
 			break;
 		case ServerFunctions::GrantPermissions:
 			Handler_GrantPermissions(connectionID, message);
+			break;
+		case ServerFunctions::DeleteUser:
+			Handler_DeleteUser(connectionID, message);
+			break;
+		case ServerFunctions::ListUsers:
+			Handler_ListUsers(connectionID, message);
+			break;
+		case ServerFunctions::ServerOverview:
+			Handler_Overview(connectionID, message);
+			break;
+		case ServerFunctions::Logout:
+			Handler_Logout(connectionID, message);
 			break;
 		default:
 			// UI clients are not machines: they may not post agent data or request anything else.
@@ -360,6 +456,66 @@ namespace ServerN
 
 		Functions::Server::GrantPermissionsResponse response;
 		Fill(response, result, mes->correspondenceID);
+		SendToConnection(connectionID, response);
+	}
+
+	void Communication::Handler_DeleteUser(uint64_t connectionID, IMessage* message)
+	{
+		auto mes = dynamic_cast<Functions::Client::DeleteUserRequest*>(message);
+		if (!mes)
+			return;
+		auto result = UserManager::GetSingleton()->DeleteUser(connectionID, mes->username);
+
+		Functions::Server::DeleteUserResponse response;
+		Fill(response, result, mes->correspondenceID);
+		SendToConnection(connectionID, response);
+	}
+
+	void Communication::Handler_Logout(uint64_t connectionID, IMessage* message)
+	{
+		auto result = UserManager::GetSingleton()->Logout(connectionID);
+		Functions::Server::LogoutResponse response;
+		Fill(response, result, message->correspondenceID);
+		SendToConnection(connectionID, response);
+	}
+
+	void Communication::Handler_ListUsers(uint64_t connectionID, IMessage* message)
+	{
+		Functions::Server::ListUsersResponse response;
+		response.correspondenceID = message->correspondenceID;
+		auto result = UserManager::GetSingleton()->ListUsers(connectionID, response.users);
+		response.result = result.result;
+		response.message = result.message.empty() ? std::string(toString(result.result)) : result.message;
+		if (result.result != UserResult::Ok)
+			response.users.clear();
+		SendToConnection(connectionID, response);
+	}
+
+	namespace
+	{
+		// set when the process starts: the server's uptime
+		const auto g_started = std::chrono::steady_clock::now();
+	}
+
+	void Communication::Handler_Overview(uint64_t connectionID, IMessage* message)
+	{
+		Functions::Server::OverviewResponse response;
+		response.correspondenceID = message->correspondenceID;
+		auto who = UserManager::GetSingleton()->Authorize(connectionID);
+		response.result = who.result;
+		response.message = who.result == UserResult::Ok ? std::string() : std::string(toString(who.result));
+		if (who.result == UserResult::Ok) {
+			const bool devices = (who.permissions & (CommonLib::UserPermissions::Root | CommonLib::UserPermissions::ViewDevices)) != 0;
+			response.uptimeSeconds = (uint64_t)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_started).count();
+			response.usersTotal = UserManager::GetSingleton()->UserCount();
+			MessageHandler::GetSingleton()->FillOverview(response, devices);
+			Utility::SystemUsage usage;
+			if (Utility::GetSystemUsage(usage)) {
+				response.usedPhysicalMemory = usage.usedPhysicalMemory;
+				response.availablePhysicalMemory = usage.availablePhysicalMemory;
+				response.cpuLoad = usage.cpuLoad;
+			}
+		}
 		SendToConnection(connectionID, response);
 	}
 }

@@ -17,7 +17,11 @@ set(SOURCE_FILES
 # Only built into PoolClient (UI)
 set(CLIENT_ONLY_SOURCE_FILES
 	"${SOURCE_DIR}/../include/UserSession.h"
+	"${SOURCE_DIR}/../include/ServerData.h"
 	"${SOURCE_DIR}/../include/UI/UIMain.h"
+	"${SOURCE_DIR}/../include/UI/Theme.h"
 	"${SOURCE_DIR}/UserSession.cpp"
+	"${SOURCE_DIR}/ServerData.cpp"
 	"${SOURCE_DIR}/UI/UIMain.cpp"
+	"${SOURCE_DIR}/UI/Theme.cpp"
 )

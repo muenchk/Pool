@@ -18,6 +18,10 @@ namespace CommonLib
 			EnrollDevice = (uint64_t)1 << 3,
 			CreateNewUser = (uint64_t)1 << 4,
 			ChangeUserCredentials = (uint64_t)1 << 5,
+			/// <summary>
+			/// May delete user accounts (never the default Administrator, never oneself).
+			/// </summary>
+			DeleteUser = (uint64_t)1 << 6,
 
 			SubmitUserJobs = (uint64_t)1 << 10,
 			SubmitRootJobs = (uint64_t)1 << 11,
@@ -38,7 +42,7 @@ namespace CommonLib
 		/// <summary>
 		/// All permission bits that exist. Requests containing other bits are rejected.
 		/// </summary>
-		static constexpr uint64_t kAll = Login | ViewDevices | ViewDeviceStatus | EnrollDevice | CreateNewUser | ChangeUserCredentials |
+		static constexpr uint64_t kAll = Login | ViewDevices | ViewDeviceStatus | EnrollDevice | CreateNewUser | ChangeUserCredentials | DeleteUser |
 		                                 SubmitUserJobs | SubmitRootJobs | GrantUserPermissions | GrantDevicePermissions | Root;
 		/// <summary>
 		/// Every new account gets this without anybody having to grant it.
