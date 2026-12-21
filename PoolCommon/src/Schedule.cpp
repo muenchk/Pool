@@ -41,7 +41,7 @@ namespace CommonLib
 			/*hour*/ hour,
 			/*day*/ day,
 			/*month*/ month,
-			/*year*/ year
+			/*year*/ (int)year
 		};
 		tm.tm_isdst = -1; // from local timezone
 		return std::chrono::system_clock::from_time_t(std::mktime(&tm));
@@ -49,18 +49,17 @@ namespace CommonLib
 	bool Schedule::Ready()
 	{
 		if (_alreadyRun)
-			return;
+			return false;
 
 		auto now = std::chrono::system_clock::now();
+		auto dayPoint = floor<std::chrono::days>(now);
 
 		auto matchDay = [&]() {
-			auto dayPoint = floor<std::chrono::days>(now);
 
 			switch (_type) {
 			case ScheduleType::Weekly:
 				{
 					std::chrono::weekday dow{ dayPoint };
-					dow.iso_encoding();
 					if ((_daysOfWeek & (1 << (dow.iso_encoding() - 1))) > 0) {
 						return true;
 					}
@@ -77,7 +76,7 @@ namespace CommonLib
 					std::chrono::year_month_day date{ dayPoint };
 					return unsigned(date.day()) == _date.day &&
 					       unsigned(date.month()) == _date.month &&
-					       signed(date.year()) == _date.year;
+					       date.year().operator int() == _date.year;
 				}
 				break;
 			}
@@ -85,9 +84,10 @@ namespace CommonLib
 		};
 
 		if (matchDay()) {
+			auto timeOfDay = now - dayPoint;
 			// schedule today, now check the time
-			std::chrono::hh_mm_ss hh{ now };
-			if (hh.hours().count() >= _time.hour && hh.minutes().count() >= _time.minute) {
+			std::chrono::hh_mm_ss hh(timeOfDay);
+			if (hh.hours().count() >= _time.hour || hh.hours().count() == _time.hour && hh.minutes().count() >= _time.minute) {
 				return true;
 			}
 		}
