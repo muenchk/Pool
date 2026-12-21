@@ -1,14 +1,18 @@
+#include <atomic>
 #include <csignal>
 #include <filesystem>
 #include <cstdlib>
 #include <iostream>
+#include <string>
 
 #include "client.h"
 #include "MessageHandler.h"
 #include "Communication.h"
-#include "UI/UIMain.h"
 #include "Settings.h"
 
+#ifdef POOL_CLIENT
+#	include "UI/UIMain.h"
+#endif
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
 #	include "death_handler.h"
@@ -24,164 +28,235 @@ using CertificateManager = CommonLib::Network::CertificateManager;
 using DeviceKeyManager = CommonLib::Network::DeviceKeyManager;
 using DeviceKeyPolicy = CommonLib::Network::DeviceKeyPolicy;
 
-static std::shared_ptr<ClientConnection> conn;
-
-int error = -1;
-
-void RunClient(int argc, char** argv, std::shared_ptr<Settings> settings, std::shared_ptr<CommonLib::Data> session)
+namespace
 {
-	const std::string host = settings->GetServerIP();
-	const uint16_t port = settings->GetPort();
+	// The live connection, so the UI / service control / signals can stop it from another thread.
+	std::atomic<std::shared_ptr<ClientConnection>> g_conn;
+	std::atomic<bool> g_stopRequested = false;
+	std::atomic<int> g_error = -1;  // <0 running, 0 exited cleanly, 1 error
 
-	try {
-		if (std::filesystem::exists(settings->GetCertificatePath()) == false)
-			std::filesystem::create_directories(settings->GetCertificatePath());
-		CertificateManager certs(settings->GetCertificatePath());
+	void RequestStop()
+	{
+		g_stopRequested = true;
+		if (auto conn = g_conn.load(); conn)
+			conn->stop();
+	}
 
-		// 1. The pinned CA certificate is the trust anchor and must be provisioned beforehand.
-		if (!std::filesystem::exists(certs.caCertPath())) {
-			std::cerr << "missing " << certs.caCertPath() << " - copy the server's ca.crt there first\n";
-			error = 1;
-			return;
+	// First argument that is not an option (--service ...) is the one-time enrollment token.
+	std::string FindEnrollmentToken(int argc, char** argv)
+	{
+		for (int i = 1; i < argc; i++) {
+			if (std::string_view(argv[i]).rfind("--", 0) != 0)
+				return argv[i];
 		}
+		return {};
+	}
 
-		// 2. Own keypair for TLS (generated locally; the private key never leaves this machine).
-		certs.ensureClientKey();
+	// Connects to the server (enrolling first if needed) and blocks until stopped.
+	void RunConnection(const std::string& token, std::shared_ptr<Settings> settings)
+	{
+		const std::string host = settings->GetServerIP();
+		const uint16_t port = settings->GetPort();
 
-		// 2b. Device key: what actually ties this identity to THIS machine. A TPM-resident,
-		//     non-exportable key where available (FLEET_DEVICEKEY=auto|tpm|software, default auto).
-		DeviceKeyPolicy policy = DeviceKeyPolicy::Auto;
-		if (const char* p = std::getenv("FLEET_DEVICEKEY")) {
-			const std::string v = p;
-			if (v == "tpm") policy = DeviceKeyPolicy::RequireTpm;
-			else if (v == "software") policy = DeviceKeyPolicy::SoftwareOnly;
-		}
-		DeviceKeyManager devkey(argv[1], policy);
-		devkey.ensure();
+		try {
+			const auto certDir = settings->GetCertificatePath();
+			if (std::filesystem::exists(certDir) == false)
+				std::filesystem::create_directories(certDir);
+			CertificateManager certs(certDir);
 
-		// This handler is called for EVERY message the server sends us.
-		// Unsigned messages are information only - never execute anything based on them.
-		auto conn = std::make_shared<ClientConnection>(certs, devkey, host, port);
-
-		// 3. Certificate: reuse if valid, otherwise enroll with the one-time token.
-		if (!certs.hasValidClientCert()) {
-			if (argc < 2) {
-				std::cerr << "no valid client certificate - run again with an enrollment token\n";
-				error = 1;
+			// 1. The pinned CA certificate is the trust anchor and must be provisioned beforehand.
+			if (!std::filesystem::exists(certs.caCertPath())) {
+				logcritical("missing {} - copy the server's ca.crt there first", certs.caCertPath());
+				g_error = 1;
 				return;
 			}
-			loginfo("[client] enrolling...");
-			conn->enroll(argv[1]);
-			loginfo("[client] enrollment successful, certificate stored");
-		}
 
-		// 4. Application traffic: say hello on every (re)connect, then report status every 10 s.
-		conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
+			// 2. Own keypair for TLS (generated locally; the private key never leaves this machine).
+			certs.ensureClientKey();
 
-		int counter = 0;
-		asio::steady_timer ticker(conn->io());
-		std::function<void()> tick = [&] {
-			ticker.expires_after(std::chrono::seconds(10));
-			ticker.async_wait([&](const error_code& ec) {
-				if (ec)
-					return;  // cancelled on shutdown
-				//std::string dat = "status #" + std::to_string(++counter);
-				//std::cout << "Sending: \"" << dat << "\"\n";
-				//conn->send((unsigned char*)dat.data(), dat.size());
-				//tick();
-				Communication::GetSingleton()->PostClientStats();
-				tick();
-			});
-		};
-		tick();
+			// 2b. Device key: what actually ties this identity to THIS machine. A TPM-resident,
+			//     non-exportable key where available (FLEET_DEVICEKEY=auto|tpm|software, default auto).
+			DeviceKeyPolicy policy = DeviceKeyPolicy::Auto;
+			if (const char* p = std::getenv("FLEET_DEVICEKEY")) {
+				const std::string v = p;
+				if (v == "tpm")
+					policy = DeviceKeyPolicy::RequireTpm;
+				else if (v == "software")
+					policy = DeviceKeyPolicy::SoftwareOnly;
+			}
+			DeviceKeyManager devkey(certDir, policy);
+			devkey.ensure();
 
-		asio::signal_set signals(conn->io(), SIGINT, SIGTERM);
-		signals.async_wait([&](const error_code&, int) {
-			ticker.cancel();
-			conn->stop();
-		});
+			auto conn = std::make_shared<ClientConnection>(certs, devkey, host, port);
+			g_conn = conn;
+			if (g_stopRequested)  // stop arrived while we were setting up
+				return;
 
-		MessageHandler::GetSingleton()->SetClientConnection(conn);
-		MessageHandler::GetSingleton()->StartAsyncHandler();
+			// 3. Certificate: reuse if valid, otherwise enroll with the one-time token.
+			if (!certs.hasValidClientCert()) {
+				if (token.empty()) {
+					logcritical("no valid client certificate - run again with an enrollment token");
+					g_error = 1;
+					return;
+				}
+				loginfo("[{}] enrolling...", Settings::GetApplicationName());
+				conn->enroll(token);
+				loginfo("[{}] enrollment successful, certificate stored", Settings::GetApplicationName());
+			}
 
-		// 5. Connect with mutual TLS; reconnects automatically whenever the link drops.
-		conn->run();
-	} catch (const std::exception& e) {
-		logcritical("fatal: {}", e.what());
-		MessageHandler::GetSingleton()->StopAsyncHandler();
-		error = 1;
-		return;
-	}
-	MessageHandler::GetSingleton()->StopAsyncHandler();
-	error = 0;
-}
+			// 4. Application traffic: say hello on every (re)connect.
+			conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
 
-#include <csignal>
-#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-#else
-//#	include <signal.h>
-extern "C" void signal_callback_handler(int signum)
-{
-	printf("Caught signal SIGSEGV %d\n", signum);
-	std::cout << boost::stacktrace::stacktrace();
-}
+			// The agent additionally reports its status periodically. The UI client has no machine status to report.
+#ifdef POOL_AGENT
+			asio::steady_timer ticker(conn->io());
+			std::function<void()> tick = [&] {
+				ticker.expires_after(std::chrono::seconds(10));
+				ticker.async_wait([&](const error_code& ec) {
+					if (ec)
+						return;  // cancelled on shutdown
+					Communication::GetSingleton()->PostClientStats();
+					tick();
+				});
+			};
+			tick();
 #endif
+
+			asio::signal_set signals(conn->io(), SIGINT, SIGTERM);
+			signals.async_wait([&](const error_code&, int) {
+#ifdef POOL_AGENT
+				ticker.cancel();
+#endif
+				conn->stop();
+			});
+
+			MessageHandler::GetSingleton()->SetClientConnection(conn);
+			MessageHandler::GetSingleton()->StartAsyncHandler();
+
+			// 5. Connect with mutual TLS; reconnects automatically whenever the link drops.
+			conn->run();
+#ifdef POOL_AGENT
+			ticker.cancel();
+#endif
+		} catch (const std::exception& e) {
+			logcritical("fatal: {}", e.what());
+			MessageHandler::GetSingleton()->StopAsyncHandler();
+			g_error = 1;
+			return;
+		}
+		MessageHandler::GetSingleton()->StopAsyncHandler();
+		g_error = 0;
+	}
+
+	void InstallCrashHandling()
+	{
+#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+		Crash::Install(std::filesystem::current_path().string());
+#elif defined(unix) || defined(__unix__) || defined(__unix)
+		static Debug::DeathHandler deathhandler;
+		std::signal(SIGPIPE, SIG_IGN);
+#endif
+	}
+}
+
+// ======================================================================================
+//  PoolAgent: headless. Runs as a Windows service (--service) or in the foreground
+//  (console, systemd unit, ...). On Linux run it under systemd / a daemon supervisor.
+// ======================================================================================
+#ifdef POOL_AGENT
+
+#	if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+namespace
+{
+	const wchar_t* kServiceName = L"PoolAgent";
+	SERVICE_STATUS_HANDLE g_statusHandle = nullptr;
+	std::shared_ptr<Settings> g_settings;
+	std::string g_token;
+
+	void ReportStatus(DWORD state)
+	{
+		SERVICE_STATUS status{};
+		status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+		status.dwCurrentState = state;
+		status.dwControlsAccepted = (state == SERVICE_START_PENDING) ? 0 : (SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN);
+		if (state == SERVICE_START_PENDING || state == SERVICE_STOP_PENDING)
+			status.dwWaitHint = 10000;
+		SetServiceStatus(g_statusHandle, &status);
+	}
+
+	void WINAPI ServiceCtrlHandler(DWORD control)
+	{
+		if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) {
+			ReportStatus(SERVICE_STOP_PENDING);
+			RequestStop();
+		}
+	}
+
+	void WINAPI ServiceMain(DWORD, LPWSTR*)
+	{
+		g_statusHandle = RegisterServiceCtrlHandlerW(kServiceName, ServiceCtrlHandler);
+		if (!g_statusHandle)
+			return;
+		ReportStatus(SERVICE_START_PENDING);
+		ReportStatus(SERVICE_RUNNING);
+		RunConnection(g_token, g_settings);
+		ReportStatus(SERVICE_STOPPED);
+	}
+}
+#	endif
 
 int main(int argc, char** argv)
 {
-#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-	Crash::Install(std::filesystem::current_path().string());
-#elif defined(unix) || defined(__unix__) || defined(__unix)
-	Debug::DeathHandler deathhandler;
-#endif
-
-	
-#if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
-#else
-#	define _XOPEN_SOURCE 700
-	//#	include <features.h>
-	//#	include <signal.h>
-	//#   include <stdio.h>
-	//    #include <stdlib.h>
-	//   #include <unistd.h>
-	//struct signaction action
-	//{
-	//	SIG_IGN
-	//};
-	//sigaction(SIGPIPE, &(action), NULL);
-	loginfo("install signal handler for SIGPIPE");
-	//signal(SIGPIPE, signal_callback_handler);
-	//struct sigaction act;
-	//memset(&act, 0, sizeof(act));
-	//act.sa_handler = SIG_IGN;
-	//act.sa_flags = SA_RESTART;
-	//int r = sigaction(SIGPIPE, &act, NULL);
-	//if (r)
-	//	logcritical("error sigaction");
-	std::signal(SIGPIPE, signal_callback_handler);
-#endif
-#if defined(unix) || defined(__unix__) || defined(__unix)
-	loginfo("install signal handler for SIGPIPE unix");
-	std::signal(SIGPIPE, SIG_IGN);
-//std::signal(SIGSEGV, signal_callback_handler);
-#endif
+	InstallCrashHandling();
 
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	const std::string token = FindEnrollmentToken(argc, argv);
 
-	std::thread th(std::bind(RunClient, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4), argc, argv, settings, session);
-	// if error is set to 1 -> error in connection establishment etc.
-	// if error is set to 0 -> exited successfully
-	// if error < 0 -> nothing yet
+#	if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
+	for (int i = 1; i < argc; i++) {
+		if (std::string_view(argv[i]) == "--service") {
+			g_settings = settings;
+			g_token = token;
+			SERVICE_TABLE_ENTRYW table[] = { { const_cast<LPWSTR>(kServiceName), ServiceMain }, { nullptr, nullptr } };
+			if (!StartServiceCtrlDispatcherW(table)) {
+				logcritical("--service: not started by the service control manager");
+				return 1;
+			}
+			return g_error == 0 ? 0 : 1;
+		}
+	}
+#	endif
 
+	// Foreground mode: Ctrl+C / SIGTERM stop it (handled inside RunConnection).
+	RunConnection(token, settings);
+	return g_error == 0 ? 0 : 1;
+}
 
+// ======================================================================================
+//  PoolClient: UI application. The network connection runs on a worker thread,
+//  the UI owns the main thread.
+// ======================================================================================
+#else  // POOL_CLIENT
+
+int main(int argc, char** argv)
+{
+	InstallCrashHandling();
+
+	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
+	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	const std::string token = FindEnrollmentToken(argc, argv);
+
+	std::thread th(RunConnection, token, settings);
+
+	// g_error: <0 still running, 0 exited cleanly, 1 connection setup failed
 	ClientN::UI::GetSingleton()->Main();
 
-	if (conn)
-		conn->stop();
-
+	RequestStop();
 	if (th.joinable())
 		th.join();
 
-	return 0;
+	return g_error == 1 ? 1 : 0;
 }
+
+#endif

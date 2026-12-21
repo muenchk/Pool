@@ -1,10 +1,6 @@
 #include "Communication.h"
 #include "MessageHandler.h"
 
-#include <windows.h>
-#include <iostream>
-#include <string>
-
 #pragma push_macro("SendMessage")
 #undef SendMessage
 
@@ -19,13 +15,17 @@ namespace ClientN
 	{
 		_messageHandler = MessageHandler::GetSingleton();
 	}
-	void Communication::HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified)
-	{
-	}
 	Communication* Communication::GetSingleton()
 	{
 		static Communication comm;
 		return std::addressof(comm);
+	}
+	bool Communication::Send(IMessage& message)
+	{
+		Buffer::ArrayBuffer buffer(message.GetDataSize());
+		if (!message.WriteData(buffer))
+			return false;
+		return _messageHandler->SendMessage(0, buffer.GetBuffer().first, buffer.Size());
 	}
 	bool Communication::PostClientStats()
 	{
@@ -35,15 +35,10 @@ namespace ClientN
 			return false;
 		}
 
-		auto* message = static_cast<Server::ClientStatsPost*>(Server::ClientStatsPost::Create());
-
+		std::unique_ptr<Server::ClientStatsPost> message(static_cast<Server::ClientStatsPost*>(Server::ClientStatsPost::Create()));
 		message->usage = usage;
 		message->couldRetrieveValues = true;
-
-		Buffer::ArrayBuffer buffer(message->GetDataSize());
-		message->WriteData(buffer);
-
-		return _messageHandler->SendMessage(0, buffer.GetBuffer().first, buffer.Size());
+		return Send(*message);
 	}
 	bool Communication::PostClientInfo()
 	{
@@ -52,16 +47,75 @@ namespace ClientN
 			logwarn("Cannot retrieve system limits");
 		}
 
-		auto* message = static_cast<Server::ClientInfoPost*>(Server::ClientInfoPost::Create());
-
-		Utility::SystemLimits;
-
+		std::unique_ptr<Server::ClientInfoPost> message(static_cast<Server::ClientInfoPost*>(Server::ClientInfoPost::Create()));
 		message->limits = limits;
+		return Send(*message);
+	}
 
-		Buffer::ArrayBuffer buffer(message->GetDataSize());
-		message->WriteData(buffer);
+#ifdef POOL_AGENT
+	bool Communication::Handle_RequestClientInfo(IMessage* message)
+	{
+		Utility::SystemLimits limits;
+		if (Utility::GetSystemLimits(limits) == false)
+			logwarn("Cannot retrieve system limits");
 
-		return _messageHandler->SendMessage(0, buffer.GetBuffer().first, buffer.Size());
+		std::unique_ptr<Client::ClientInfoResponse> response(static_cast<Client::ClientInfoResponse*>(Client::ClientInfoResponse::Create()));
+		response->correspondenceID = message->correspondenceID;
+		response->limits = limits;
+		return Send(*response);
+	}
+	bool Communication::Handle_RequestClientStats(IMessage* message)
+	{
+		std::unique_ptr<Client::ClientStatsResponse> response(static_cast<Client::ClientStatsResponse*>(Client::ClientStatsResponse::Create()));
+		response->correspondenceID = message->correspondenceID;
+		response->couldRetrieveValues = Utility::GetSystemUsage(response->usage);
+		return Send(*response);
+	}
+	bool Communication::Handle_ExecuteFunction(IMessage* message)
+	{
+		// TODO: create the IFunction from the message payload and run it on the TaskController
+		logwarn("ExecuteFunction is not implemented yet");
+		return false;
+	}
+	bool Communication::Handle_RunProgram(IMessage* message)
+	{
+		// TODO: resolve the Execution form and run it with the ExecutionHandler
+		logwarn("RunProgram is not implemented yet");
+		return false;
+	}
+#endif
+
+	void Communication::HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified)
+	{
+#ifdef POOL_AGENT
+		switch (message->FunctionType()) {
+		case ClientFunctions::RequestClientInfo:
+			Handle_RequestClientInfo(message);
+			break;
+		case ClientFunctions::RequestClientStats:
+			Handle_RequestClientStats(message);
+			break;
+		case ClientFunctions::ExecuteFunction:
+		case ClientFunctions::RunProgram:
+			// Never execute anything based on an unsigned message: a compromised channel must not be enough.
+			if (!verified) {
+				logwarn("refusing unsigned execution request (function {})", message->FunctionType());
+				break;
+			}
+			if (message->FunctionType() == ClientFunctions::ExecuteFunction)
+				Handle_ExecuteFunction(message);
+			else
+				Handle_RunProgram(message);
+			break;
+		default:
+			logwarn("unhandled function {}", message->FunctionType());
+			break;
+		}
+#else
+		// The UI client only observes: it never executes server tasks. Handlers for server data
+		// (computers, status of agents, form updates) are added here as the UI grows.
+		loginfo("received function {} (verified: {})", message->FunctionType(), verified);
+#endif
 	}
 }
 

@@ -273,8 +273,8 @@ asio::awaitable<void> ClientConnection::authenticate(Channel& ch)
 
 void ClientConnection::ReceivedMessage(uint64_t, unsigned char* data, size_t size)
 {
-	size_t offset = 0;
 	if (isTaskMessage(data, size)) {
+#ifdef POOL_AGENT
 		size_t offset = 0;
 		try {
 			auto [off, sz] = verifier_.verifyRed(data, size, certs_.clientCommonName());
@@ -285,6 +285,10 @@ void ClientConnection::ReceivedMessage(uint64_t, unsigned char* data, size_t siz
 			return;
 		}
 		ClientN::MessageHandler::GetSingleton()->ReceivedVerifiedMessage(0, data, size, offset);
+#else
+		// Only agents execute tasks. The UI client has no task keys and must never act on one.
+		logwarn("[client] ignoring signed task (UI client does not execute tasks)");
+#endif
 		return;
 	}
 	ClientN::MessageHandler::GetSingleton()->ReceivedMessage(0, data, size);

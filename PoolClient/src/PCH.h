@@ -42,6 +42,8 @@ using namespace CommonLib;
 
 #include "CommonLib/Logging.h"
 
+#include "Role.h"
+
 #ifdef NDEBUG
 #	include <spdlog/sinks/basic_file_sink.h>
 #else

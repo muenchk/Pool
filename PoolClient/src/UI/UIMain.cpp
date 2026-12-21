@@ -52,6 +52,10 @@ namespace ClientN
 	}
 	UI::MainResult UI::Main()
 	{
+#ifndef EnableUI
+		// built without the UI feature
+		return MainResult::GLFWInitError;
+#else
 		std::string windowtitle = "Client";
 		glfwSetErrorCallback(glfw_error_callback);
 		if (!glfwInit()) {  // if we cannot open GUI, go into responsive mode as a fallback
@@ -152,5 +156,6 @@ namespace ClientN
 		glfwTerminate();
 
 		return MainResult::Done;
+#endif
 	}
 }
