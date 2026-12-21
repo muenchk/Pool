@@ -30,6 +30,11 @@ namespace ClientN
 		// Finds (and consumes) the pending request a response answers. Null, and logged, if there is none or it was
 		// made for a different function: the response is unsolicited or a replay and must be ignored.
 		std::unique_ptr<UserCorrespondence> Answered(IMessage* response);
+		// pools: send a change (the answer arrives in UnitData) / take the answer to a change
+		template <class Request>
+		bool SendUnitRequest(Request& request, uint64_t function);
+		template <class Response>
+		void OnUnitAction(IMessage* message);
 #endif
 
 #ifdef POOL_AGENT
@@ -68,6 +73,12 @@ namespace ClientN
 		void Logout();
 		// Answers arrive in ServerData.
 		bool RequestOverview();
+		// pools and computers
+		bool RequestUnits();
+		bool CreatePool(CommonLib::FormID parent, const std::string& name);
+		bool RenamePool(CommonLib::FormID pool, const std::string& name);
+		bool DeletePool(CommonLib::FormID pool);
+		bool MoveUnit(CommonLib::FormID unit, CommonLib::FormID newParent);
 		bool RequestUsers();
 		// Forgets all pending requests (call when the connection changes): no answer can belong to them any more.
 		void ResetCorrespondences() { _info.Clear(); }

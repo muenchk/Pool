@@ -14,6 +14,7 @@
 #	include "UI/UIMain.h"
 #	include "UserSession.h"
 #	include "ServerData.h"
+#	include "UnitData.h"
 #endif
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -118,8 +119,8 @@ namespace
 			conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
 #else
 			// The server remembers a login per connection: a new connection starts logged out.
-			conn->onConnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset(); });
-			conn->onDisconnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset("disconnected from the server"); });
+			conn->onConnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset(); });
+			conn->onDisconnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset("disconnected from the server"); });
 #endif
 
 			// The agent additionally reports its status periodically. The UI client has no machine status to report.

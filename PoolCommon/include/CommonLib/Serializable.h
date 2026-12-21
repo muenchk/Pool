@@ -610,6 +610,7 @@ namespace CommonLib
 			InputMulti = 'INPM',
 			Executable = 'EXE_',
 			Computer = 'COMP',
+			Pool = 'POOL',
 		};
 	};
 }

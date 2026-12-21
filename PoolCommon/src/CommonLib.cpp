@@ -20,6 +20,7 @@ namespace CommonLib
 		data->RegisterFormFactory(FormType::InputMulti, InputMultiFactory::GetSingleton());
 		data->RegisterFormFactory(FormType::TaskController, TaskControllerFactory::GetSingleton());
 		data->RegisterFormFactory(FormType::Computer, Network::ComputerFactory::GetSingleton());
+		data->RegisterFormFactory(FormType::Pool, Network::PoolFactory::GetSingleton());
 
 
 		// register network functions

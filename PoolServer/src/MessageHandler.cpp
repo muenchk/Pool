@@ -150,6 +150,14 @@ namespace ServerN
 		}
 		overview.hasDeviceInfo = includeDevices;
 	}
+	std::unordered_set<FormID> MessageHandler::OnlineComputers()
+	{
+		std::unordered_set<FormID> online;
+		Spinlock guard(_clientRegistryLock);
+		for (auto& entry : _clientRegistry.left)
+			online.insert(entry.second);
+		return online;
+	}
 	bool MessageHandler::SendToConnection(uint64_t connectionID, unsigned char* data, size_t size)
 	{
 		std::shared_ptr<Client> client;

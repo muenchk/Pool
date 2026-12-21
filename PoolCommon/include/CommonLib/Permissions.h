@@ -22,6 +22,11 @@ namespace CommonLib
 			/// May delete user accounts (never the default Administrator, never oneself).
 			/// </summary>
 			DeleteUser = (uint64_t)1 << 6,
+			/// <summary>
+			/// May organize the computers: create, rename and delete pools and move computers and pools between them.
+			/// Viewing them needs ViewDevices.
+			/// </summary>
+			ManageUnits = (uint64_t)1 << 7,
 
 			SubmitUserJobs = (uint64_t)1 << 10,
 			SubmitRootJobs = (uint64_t)1 << 11,
@@ -42,7 +47,7 @@ namespace CommonLib
 		/// <summary>
 		/// All permission bits that exist. Requests containing other bits are rejected.
 		/// </summary>
-		static constexpr uint64_t kAll = Login | ViewDevices | ViewDeviceStatus | EnrollDevice | CreateNewUser | ChangeUserCredentials | DeleteUser |
+		static constexpr uint64_t kAll = Login | ViewDevices | ViewDeviceStatus | EnrollDevice | CreateNewUser | ChangeUserCredentials | DeleteUser | ManageUnits |
 		                                 SubmitUserJobs | SubmitRootJobs | GrantUserPermissions | GrantDevicePermissions | Root;
 		/// <summary>
 		/// Every new account gets this without anybody having to grant it.

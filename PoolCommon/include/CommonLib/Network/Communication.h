@@ -72,6 +72,17 @@ namespace CommonLib
 				/// UI client logs out (the connection stays)
 				/// </summary>
 				Logout,
+				/// <summary>
+				/// UI client asks for the pools and computers (the organizational units)
+				/// </summary>
+				ListUnits,
+				CreatePool,
+				RenamePool,
+				DeletePool,
+				/// <summary>
+				/// move a computer or a pool into a pool, or out of its pool
+				/// </summary>
+				MoveUnit,
 			};
 		};
 

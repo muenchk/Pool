@@ -21,6 +21,8 @@ namespace CommonLib
 			LoadData* _loadData = nullptr;
 
 		public:
+			static const uint32_t kFormType = FormType::Pool;
+
 			// Inherited via OrganizationalUnit
 			std::string GetName() override;
 			std::vector<Ref<OrganizationalUnit>> GetUnits() override;
@@ -35,24 +37,43 @@ namespace CommonLib
 			virtual void Clear() override;
 			virtual uint32_t GetType() override;
 			virtual size_t Hash() override;
+			virtual void CopyTo(ISerializable* other) override;
 
 			template <class T>
 			requires std::is_base_of<ISerializable, T>::value && std::is_base_of<OrganizationalUnit, T>::value
 			void AddMember(Ref<T> member)
 			{
-				if (std::find(_members.begin(), _members.end(), member) == _members.end())
+				if (std::find(_members.begin(), _members.end(), member) == _members.end()) {
 					_members.push_back(member);
+					SetChanged();
+				}
 			}
 
 			template <class T>
 				requires std::is_base_of<ISerializable, T>::value && std::is_base_of<OrganizationalUnit, T>::value
 			void RemoveMember(Ref<T> member)
 			{
-				if (auto itr = std::find(_members.begin(), _members.end(), member); itr != _members.end())
+				if (auto itr = std::find(_members.begin(), _members.end(), member); itr != _members.end()) {
 					_members.erase(itr);
+					SetChanged();
+				}
 			}
 
+			/// <summary>
+			/// Whether the unit with this form id is a direct member of this pool.
+			/// </summary>
+			bool HasMember(FormID formid);
+
 			void SetName(std::string name);
+		};
+
+		class PoolFactory : public ISerializableFactory
+		{
+		public:
+			// Inherited via ISerializableFactory
+			ISerializable* CreateForm(IData* data) override;
+
+			static PoolFactory* GetSingleton();
 		};
 	}
 }

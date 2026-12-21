@@ -8,6 +8,7 @@
 #include "Settings.h"
 #include "Objects/User.h"
 #include "UserManager.h"
+#include "UnitManager.h"
 
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -88,6 +89,7 @@ int main(int argc, char** argv)
 	auto computers = session->GetFormsOfType<Computer>();
 	MessageHandler::GetSingleton()->SetData(session);
 	UserManager::GetSingleton()->SetData(session);
+	UnitManager::GetSingleton()->SetData(session);
 	for (auto computer : computers) {
 		MessageHandler::GetSingleton()->RegisterComputer(computer);
 	}

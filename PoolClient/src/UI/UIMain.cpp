@@ -48,6 +48,8 @@ void framebuffer_size_callback(GLFWwindow* /*window*/, int width, int height)
 #	include "Communication.h"
 #	include "ServerData.h"
 #	include "UI/Theme.h"
+#	include "UI/Widgets.h"
+#	include "UI/ComputersTab.h"
 #	include "UserSession.h"
 #	include "CommonLib/Permissions.h"
 
@@ -57,6 +59,7 @@ namespace
 	using ClientN::ServerData;
 	using ClientN::UserSession;
 	namespace Theme = ClientN::Theme;
+	using namespace ClientN::Widgets;
 
 	// ------------------------------------------------------------------------------------------------
 	// helpers
@@ -75,6 +78,7 @@ namespace
 		{ UserPermissions::CreateNewUser, "Create new users" },
 		{ UserPermissions::ChangeUserCredentials, "Change user credentials" },
 		{ UserPermissions::DeleteUser, "Delete users" },
+		{ UserPermissions::ManageUnits, "Organize computers and pools" },
 		{ UserPermissions::SubmitUserJobs, "Submit user jobs" },
 		{ UserPermissions::SubmitRootJobs, "Submit root jobs" },
 		{ UserPermissions::GrantUserPermissions, "Grant user permissions (makes the user an admin)" },
@@ -122,52 +126,6 @@ namespace
 		return fraction < 0.6 ? c.good : (fraction < 0.85 ? c.warning : c.bad);
 	}
 
-	void WithFont(ImFont* font, float size, const std::function<void()>& draw)
-	{
-		if (font)
-			ImGui::PushFont(font, size);
-		draw();
-		if (font)
-			ImGui::PopFont();
-	}
-
-	void HeadingText(const char* text)
-	{
-		WithFont(Theme::HeadingFont(), Theme::kHeadingSize, [&] { ImGui::TextUnformatted(text); });
-	}
-
-	void Muted(const char* text)
-	{
-		ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors().textMuted);
-		ImGui::TextUnformatted(text);
-		ImGui::PopStyleColor();
-	}
-
-	// A button in the accent colour for the one action a dialog is about.
-	bool PrimaryButton(const char* label, ImVec2 size = ImVec2(0, 0))
-	{
-		const auto& c = Theme::Colors();
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(c.accent.x, c.accent.y, c.accent.z, 0.85f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(c.accent.x, c.accent.y, c.accent.z, 1.0f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(c.accent.x * 0.8f, c.accent.y * 0.8f, c.accent.z * 0.8f, 1.0f));
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.06f, 0.09f, 1.0f));
-		const bool pressed = ImGui::Button(label, size);
-		ImGui::PopStyleColor(4);
-		return pressed;
-	}
-
-	bool DangerButton(const char* label, ImVec2 size = ImVec2(0, 0))
-	{
-		const auto& c = Theme::Colors();
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(c.bad.x, c.bad.y, c.bad.z, 0.80f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(c.bad.x, c.bad.y, c.bad.z, 1.0f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(c.bad.x * 0.8f, c.bad.y * 0.8f, c.bad.z * 0.8f, 1.0f));
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-		const bool pressed = ImGui::Button(label, size);
-		ImGui::PopStyleColor(4);
-		return pressed;
-	}
-
 	// Checkboxes for the permissions the logged in user could hand out. The server enforces the real rules
 	// (only own permissions, GrantUserPermissions only from Administrator); this only hides what cannot work.
 	void PermissionPicker(const UserSession::State& state, uint64_t& mask)
@@ -209,13 +167,6 @@ namespace
 		bool wasBusy = false;
 		bool signOut = false;
 	} g;
-
-	void CenterNextWindow(float widthInFonts)
-	{
-		const ImGuiViewport* vp = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * widthInFonts, 0), ImGuiCond_Always);
-	}
 
 	// A combo box over the users the server told us about. The Administrator and [skipName] (the own account) can be hidden.
 	bool UserCombo(const char* label, std::string& selected, bool skipAdministrator, const std::string& skipName = "")
@@ -499,40 +450,6 @@ namespace
 		}
 	}
 
-	// Escape asked to close: only counts while this dialog, not one of its popups (combo box), has the focus.
-	bool EscapePressed()
-	{
-		return ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-	}
-
-	// Closing a dialog that has unsaved input asks first. Call inside the dialog (between BeginPopupModal and EndPopup).
-	// Returns true when the dialog should close now (the caller resets its fields and calls CloseCurrentPopup).
-	bool CloseGuard(bool dirty, bool requestClose)
-	{
-		if (requestClose) {
-			if (!dirty)
-				return true;
-			ImGui::OpenPopup("Discard changes?");
-		}
-		bool close = false;
-		CenterNextWindow(24);
-		if (ImGui::BeginPopupModal("Discard changes?", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
-			ImGui::TextUnformatted("Close this dialog and discard what you entered?");
-			ImGui::Spacing();
-			if (DangerButton("Discard")) {
-				close = true;
-				ImGui::CloseCurrentPopup();
-			}
-			ImGui::SameLine();
-			// the Escape that opened this confirmation is still down on the first frame: it must not close it again
-			if (ImGui::Button("Keep editing") || (!ImGui::IsWindowAppearing() && EscapePressed()))
-				ImGui::CloseCurrentPopup();
-			ImGui::EndPopup();
-		}
-		return close;
-	}
-
-
 	void DrawCreateUser(const UserSession::State& state)
 	{
 		static char name[64] = "", fullName[160] = "", password[160] = "", repeat[160] = "";
@@ -809,6 +726,7 @@ namespace
 			g.signOut = false;
 			// back to the sign-in screen: nothing of the old session stays open
 			g.openCreate = g.openGrant = g.openDelete = g.openList = g.openConfirmDelete = false;
+			ClientN::ComputersTab::Reset();
 			g.deleteTarget.clear();
 			g.wasBusy = false;
 			comm->Logout();
@@ -827,9 +745,20 @@ namespace
 
 		if (!state.loggedIn)
 			DrawLogin(state);
-		else
-			DrawOverview();
+		else if (ImGui::BeginTabBar("##tabs")) {
+			if (ImGui::BeginTabItem("Server overview")) {
+				DrawOverview();
+				ImGui::EndTabItem();
+			}
+			if (ImGui::BeginTabItem("Computers")) {
+				ClientN::ComputersTab::Draw(state);
+				ImGui::EndTabItem();
+			}
+			ImGui::EndTabBar();
+		}
 		ImGui::End();
+
+		ClientN::ComputersTab::DrawDialogs(state);
 
 		DrawCreateUser(state);
 		DrawGrant(state);

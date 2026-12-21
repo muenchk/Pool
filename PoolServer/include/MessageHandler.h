@@ -4,6 +4,7 @@
 #include "CommonLib/Network/Computer.h"
 #include "CommonLib/Network/UserMessages.h"
 #include "CommonLib/Network/ServerMessages.h"
+#include <unordered_set>
 
 using Computer = CommonLib::Network::Computer;
 
@@ -56,6 +57,8 @@ namespace ServerN
 
 		// Sends to a connection id (UI clients have no Computer form, so they are addressed by connection)
 		bool SendToConnection(uint64_t connectionID, unsigned char* data, size_t size);
+		// the Computer forms whose agent is connected right now
+		std::unordered_set<FormID> OnlineComputers();
 		// whether the connection comes from the machine the server runs on (false if the connection is gone)
 		bool IsLocalConnection(uint64_t connectionID);
 		// Fills the connection / device part of the server overview. Device details only if [includeDevices].

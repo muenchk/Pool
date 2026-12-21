@@ -48,6 +48,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/TpmStructs.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UserMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
@@ -66,6 +67,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Network/TpmStructs.cpp"
 	"${SOURCE_DIR}/Network/UserMessages.cpp"
 	"${SOURCE_DIR}/Network/ServerMessages.cpp"
+	"${SOURCE_DIR}/Network/UnitMessages.cpp"
 	"${SOURCE_DIR}/CommandLineArgs.cpp"
 	"${SOURCE_DIR}/CommonLib.cpp"
 	"${SOURCE_DIR}/Cryptography.cpp"
@@ -143,6 +145,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/TpmStructs.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UserMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
@@ -161,6 +164,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Network/TpmStructs.cpp"
 	"${SOURCE_DIR}/Network/UserMessages.cpp"
 	"${SOURCE_DIR}/Network/ServerMessages.cpp"
+	"${SOURCE_DIR}/Network/UnitMessages.cpp"
 	"${SOURCE_DIR}/CommandLineArgs.cpp"
 	"${SOURCE_DIR}/CommonLib.cpp"
 	"${SOURCE_DIR}/Cryptography.cpp"

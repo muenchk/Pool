@@ -306,7 +306,7 @@ namespace ServerN
 	{
 		return function == ServerFunctions::Login || function == ServerFunctions::CreateUser || function == ServerFunctions::GrantPermissions ||
 		       function == ServerFunctions::DeleteUser || function == ServerFunctions::ListUsers || function == ServerFunctions::ServerOverview ||
-		       function == ServerFunctions::Logout;
+		       function == ServerFunctions::Logout || IsUnitFunction(function);
 	}
 
 	void Communication::RejectUserRequest(uint64_t connectionID, IMessage* message)
@@ -318,6 +318,10 @@ namespace ServerN
 		UserManager::Result r;
 		r.result = CommonLib::Network::UserResult::NotAllowed;
 		r.message = text;
+		if (IsUnitFunction(message->FunctionType())) {
+			RejectUnitRequest(connectionID, message, text);
+			return;
+		}
 		switch (message->FunctionType()) {
 		case ServerFunctions::Login:
 			{
@@ -412,6 +416,21 @@ namespace ServerN
 			break;
 		case ServerFunctions::Logout:
 			Handler_Logout(connectionID, message);
+			break;
+		case ServerFunctions::ListUnits:
+			Handler_ListUnits(connectionID, message);
+			break;
+		case ServerFunctions::CreatePool:
+			Handler_CreatePool(connectionID, message);
+			break;
+		case ServerFunctions::RenamePool:
+			Handler_RenamePool(connectionID, message);
+			break;
+		case ServerFunctions::DeletePool:
+			Handler_DeletePool(connectionID, message);
+			break;
+		case ServerFunctions::MoveUnit:
+			Handler_MoveUnit(connectionID, message);
 			break;
 		default:
 			// UI clients are not machines: they may not post agent data or request anything else.

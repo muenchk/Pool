@@ -4,8 +4,10 @@
 #ifdef POOL_CLIENT
 #	include "CommonLib/Network/UserMessages.h"
 #	include "CommonLib/Network/ServerMessages.h"
+#	include "CommonLib/Network/UnitMessages.h"
 #	include "UserSession.h"
 #	include "ServerData.h"
+#	include "UnitData.h"
 #	include <openssl/crypto.h>
 #endif
 
@@ -165,6 +167,24 @@ namespace ClientN
 					ServerData::GetSingleton()->OnOverview(*r);
 			}
 			break;
+		case ServerFunctions::ListUnits:
+			if (auto r = dynamic_cast<Server::ListUnitsResponse*>(message)) {
+				if (Answered(message))
+					UnitData::GetSingleton()->OnUnits(*r);
+			}
+			break;
+		case ServerFunctions::CreatePool:
+			OnUnitAction<Server::CreatePoolResponse>(message);
+			break;
+		case ServerFunctions::RenamePool:
+			OnUnitAction<Server::RenamePoolResponse>(message);
+			break;
+		case ServerFunctions::DeletePool:
+			OnUnitAction<Server::DeletePoolResponse>(message);
+			break;
+		case ServerFunctions::MoveUnit:
+			OnUnitAction<Server::MoveUnitResponse>(message);
+			break;
 		default:
 			loginfo("received function {} (verified: {})", message->FunctionType(), verified);
 			break;
@@ -268,6 +288,7 @@ namespace ClientN
 		// answers to earlier requests cannot fill the UI again, and only then register the logout itself.
 		_info.Clear();
 		ServerData::GetSingleton()->Reset();
+		UnitData::GetSingleton()->Reset();
 		UserSession::GetSingleton()->Reset("signed out");
 
 		Client::LogoutRequest request;
@@ -285,6 +306,73 @@ namespace ClientN
 		if (!sent)
 			_info.DeleteCorrespondence(request.correspondenceID);
 		return sent;
+	}
+
+	bool Communication::RequestUnits()
+	{
+		Client::ListUnitsRequest request;
+		request.correspondenceID = Expect(ServerFunctions::ListUnits);
+		UnitData::GetSingleton()->UnitsRequested();
+		const bool sent = Send(request);
+		if (!sent)
+			_info.DeleteCorrespondence(request.correspondenceID);
+		return sent;
+	}
+
+	// sends a change of the pools; the answer is reported through UnitData
+	template <class Request>
+	bool Communication::SendUnitRequest(Request& request, uint64_t function)
+	{
+		UnitData::GetSingleton()->ActionStarted();
+		request.correspondenceID = Expect(function);
+		const bool sent = Send(request);
+		if (!sent) {
+			_info.DeleteCorrespondence(request.correspondenceID);
+			UnitData::GetSingleton()->OnAction(CommonLib::Network::UserResult::ServerError, "not connected to the server");
+		}
+		return sent;
+	}
+
+	template <class Response>
+	void Communication::OnUnitAction(IMessage* message)
+	{
+		auto r = dynamic_cast<Response*>(message);
+		if (!r || !Answered(message))
+			return;
+		UnitData::GetSingleton()->OnAction(r->result, r->message);
+		if (r->result == CommonLib::Network::UserResult::Ok)
+			RequestUnits();  // the list changed
+	}
+
+	bool Communication::CreatePool(CommonLib::FormID parent, const std::string& name)
+	{
+		Client::CreatePoolRequest request;
+		request.parent = parent;
+		request.name = name;
+		return SendUnitRequest(request, ServerFunctions::CreatePool);
+	}
+
+	bool Communication::RenamePool(CommonLib::FormID pool, const std::string& name)
+	{
+		Client::RenamePoolRequest request;
+		request.pool = pool;
+		request.name = name;
+		return SendUnitRequest(request, ServerFunctions::RenamePool);
+	}
+
+	bool Communication::DeletePool(CommonLib::FormID pool)
+	{
+		Client::DeletePoolRequest request;
+		request.pool = pool;
+		return SendUnitRequest(request, ServerFunctions::DeletePool);
+	}
+
+	bool Communication::MoveUnit(CommonLib::FormID unit, CommonLib::FormID newParent)
+	{
+		Client::MoveUnitRequest request;
+		request.unit = unit;
+		request.newParent = newParent;
+		return SendUnitRequest(request, ServerFunctions::MoveUnit);
 	}
 
 	bool Communication::RequestUsers()

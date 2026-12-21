@@ -66,6 +66,14 @@ namespace ServerN
 		void Handler_ListUsers(uint64_t connectionID, IMessage* message);
 		void Handler_Overview(uint64_t connectionID, IMessage* message);
 		void Handler_Logout(uint64_t connectionID, IMessage* message);
+		// pools and computers (CommunicationUnits.cpp)
+		void Handler_ListUnits(uint64_t connectionID, IMessage* message);
+		void Handler_CreatePool(uint64_t connectionID, IMessage* message);
+		void Handler_RenamePool(uint64_t connectionID, IMessage* message);
+		void Handler_DeletePool(uint64_t connectionID, IMessage* message);
+		void Handler_MoveUnit(uint64_t connectionID, IMessage* message);
+		static bool IsUnitFunction(uint64_t function);
+		void RejectUnitRequest(uint64_t connectionID, IMessage* message, const std::string& text);
 
 	public:
 		static Communication* GetSingleton();

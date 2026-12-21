@@ -74,11 +74,13 @@ namespace CommonLib
 			if (_loadData) {
 				for (auto& formid : _loadData->_memberIDs) {
 					auto member = resolver->ResolveFormIDRaw(formid);
-					if (member)
-						if (auto ptr = dynamic_pointer_cast<OrganizationalUnit>(member); ptr)
+					if (member) {
+						if (auto ptr = dynamic_pointer_cast<OrganizationalUnit>(member); ptr) {
 							_members.push_back(ptr);
-
-					logcritical("Cannot load find Pool member with formid: {}", formid);
+							continue;
+						}
+					}
+					logcritical("Cannot find Pool member with formid: {}", formid);
 				}
 				delete _loadData;
 				_loadData = nullptr;
@@ -86,21 +88,53 @@ namespace CommonLib
 		}
 		void Pool::Delete()
 		{
+			Clear();
 		}
 		void Pool::Clear()
 		{
+			_members.clear();
 		}
 		uint32_t Pool::GetType()
 		{
-			return 0;
+			return FormType::Pool;
 		}
 		size_t Pool::Hash()
 		{
-			return size_t();
+			size_t hs = std::hash<std::string>{}(_name);
+			for (auto& member : _members)
+				hs = (hs * 31) ^ (member ? std::hash<FormID>{}(member->GetFormID()) : 0);
+			return hs;
+		}
+		void Pool::CopyTo(ISerializable* other)
+		{
+			if (other) {
+				ISerializable::CopyTo(other);
+				if (auto pool = other->As<Pool>(); pool) {
+					pool->_name = _name;
+					pool->_members = _members;
+				}
+			}
+		}
+		bool Pool::HasMember(FormID formid)
+		{
+			for (auto& member : _members)
+				if (member && member->GetFormID() == formid)
+					return true;
+			return false;
 		}
 		void Pool::SetName(std::string name)
 		{
 			_name = name;
+			SetChanged();
+		}
+		ISerializable* PoolFactory::CreateForm(IData* data)
+		{
+			return new Pool();
+		}
+		PoolFactory* PoolFactory::GetSingleton()
+		{
+			static PoolFactory factory;
+			return std::addressof(factory);
 		}
 	}
 }
