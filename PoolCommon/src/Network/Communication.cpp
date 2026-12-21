@@ -104,9 +104,7 @@ namespace CommonLib
 					// ensure that we fail here if we inadvertandly changed the class without making changes here
 					static_assert(sizeof(Utility::SystemUsage) == 56);
 					return IMessage::GetDataSize()         // base size
-					       + 8                             // usedMemory
-					       + 4                             // cpuLoad
-					       + 4                             // gpuLoad
+					       + 1                             // couldRetrieve
 					       + sizeof(Utility::SystemUsage)  // system usage
 						;
 				}
@@ -119,6 +117,7 @@ namespace CommonLib
 					switch (vers) {
 					case 0x1:
 						usage = buffer.Read<Utility::SystemUsage>();
+						couldRetrieveValues = buffer.Read<bool>();
 						return true;
 					default:
 						return false;
@@ -130,6 +129,7 @@ namespace CommonLib
 					SAVE_WRITE_EXPR(IMessage::WriteData(buffer));
 					SAVE_WRITE(buffer, uint16_t, version);
 					SAVE_WRITE(buffer, Utility::SystemUsage, usage);
+					SAVE_WRITE(buffer, bool, couldRetrieveValues);
 					return true;
 				}
 

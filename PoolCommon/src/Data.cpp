@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <exception>
+#include <stdexcept>
 
 namespace CommonLib
 {
@@ -58,270 +59,294 @@ namespace CommonLib
 		return _settings->GetDataSettings()._saveFileName.string() + "_" + std::to_string(_saveNumber) + _settings->GetDataSettings()._saveExtension.string();
 	}
 
-#define ENSURE_READ(length, message)            \
-	if (fsave.gcount() != length || file.bad()) \
-		throw new std::exception(message);
-#define READ_FILE(file, buffer, length, errormessage)                                                 \
-	if (filelength - filepos < length) {                                                              \
-		_loadSave.error = true;                                                                       \
-		throw new std::exception((std::string("Insufficient file length: ") + errormessage).c_str()); \
-	}                                                                                                 \
-	file.read((char*)buffer, length);                                                                 \
-	if (file.gcount() != length || file.bad()) {                                                      \
-		_loadSave.error = true;                                                                       \
-		throw new std::exception(errormessage);                                                       \
+// errors are thrown by value so that the catch (std::exception&) in LoadIntern sees them
+#define READ_FILE(file, buffer, length, errormessage)                                                       \
+	{                                                                                                       \
+		const auto _pos = file.tellg();                                                                     \
+		if (_pos < 0 || filelength - (size_t)_pos < (size_t)(length)) {                                     \
+			_loadSave.error = true;                                                                         \
+			throw std::runtime_error(std::string("Insufficient file length: ") + (errormessage));           \
+		}                                                                                                   \
+		file.read((char*)(buffer), (std::streamsize)(length));                                              \
+		if (file.gcount() != (std::streamsize)(length) || file.bad()) {                                     \
+			_loadSave.error = true;                                                                         \
+			throw std::runtime_error(errormessage);                                                         \
+		}                                                                                                   \
 	}
 
 	void Data::LoadIntern(std::filesystem::path path, bool ignorepriorsaves)
 	{
 		StartProfiling;
-		if (_loadSave._savelock.try_lock()) {
-			if (!ignorepriorsaves) {
-				_loadSave.status = "Load save file....";
-				_loadSave.error = false;
-			}
-			_loadSave.totalRecords = 0;
-			_loadSave.currentRecord = 0;
-			_loadSave.bytes = 0;
-			_loadSave.loaded = false;
+		if (!ignorepriorsaves) {
+			_loadSave.status = "Load save file....";
+			_loadSave.error = false;
+		}
+		_loadSave.totalRecords = 0;
+		_loadSave.currentRecord = 0;
+		_loadSave.bytes = 0;
+		_loadSave.loaded = false;
 
-			_lresolve->SetFinalSave(ignorepriorsaves);
-			std::shared_ptr<IFunction> callback;
+		_lresolve->SetFinalSave(ignorepriorsaves);
+		std::shared_ptr<IFunction> callback;
 
-			std::ifstream fsave;
-			Streambuf* sbuf = nullptr;
-			try {
-				fsave = std::ifstream(path, std::ios_base::in | std::ios_base::binary);
-				if (fsave.is_open() && fsave.good()) {
-					loginfo("opened save file: {}", path.filename().string());
+		std::ifstream fsave;
+		Streambuf* sbuf = nullptr;
+		try {
+			fsave = std::ifstream(path, std::ios_base::in | std::ios_base::binary);
+			if (fsave.is_open() && fsave.good()) {
+				loginfo("opened save file: {}", path.filename().string());
 
-					size_t filelength = std::filesystem::file_size(path);
-					size_t filepos = 0;
+				size_t filelength = std::filesystem::file_size(path);
+				size_t filepos = 0;
 
-					uint32_t sversion = 0;
+				uint32_t sversion = 0;
 
-					CompressionAlgorithm compressionalgoritm = CompressionAlgorithm::None;
-					int32_t compressionLevel = -1;
-					
-					Buffer::ArrayBuffer buffer(4);
-					READ_FILE(fsave, buffer.GetBuffer().first, 4, "Could not read: save version");
-					sversion = buffer.Read<uint32_t>();
+				CompressionAlgorithm compressionalgoritm = CompressionAlgorithm::None;
+				int32_t compressionLevel = -1;
 
-					switch (sversion)
+				Buffer::ArrayBuffer buffer(4);
+				READ_FILE(fsave, buffer.GetBuffer().first, 4, "Could not read: save version");
+				sversion = buffer.Read<uint32_t>();
+
+				switch (sversion) {
+				case 0x1:
 					{
-					case 0x1:
-						{
-							buffer = Buffer::ArrayBuffer(40);
-							READ_FILE(fsave, buffer.GetBuffer().first, 40, "Could not read: major information");
-							_nextFormID = buffer.Read<uint64_t>();                                // 8
-							_runtime = buffer.Read<std::chrono::nanoseconds>();                   // 8
-							compressionalgoritm = (CompressionAlgorithm)buffer.Read<uint32_t>();  // 4
-							compressionLevel = buffer.Read<int32_t>();                            // 4
-							_loadSave.totalRecords = buffer.Read<uint64_t>();                     // 8
-							size_t priorsavenum = buffer.Read<size_t>();
+						buffer = Buffer::ArrayBuffer(40);
+						READ_FILE(fsave, buffer.GetBuffer().first, 40, "Could not read: major information");
+						_nextFormID = buffer.Read<uint64_t>();                                // 8
+						_runtime = buffer.Read<std::chrono::nanoseconds>();                   // 8
+						compressionalgoritm = (CompressionAlgorithm)buffer.Read<uint32_t>();  // 4
+						compressionLevel = buffer.Read<int32_t>();                            // 4
+						_loadSave.totalRecords = buffer.Read<uint64_t>();                     // 8
+						size_t priorsavenum = buffer.Read<size_t>();
 
-							std::vector<int32_t> priorsaves;
-							if (priorsavenum != 0) {
-								buffer = Buffer::ArrayBuffer(priorsavenum * 4);
-								READ_FILE(fsave, buffer.GetBuffer().first, priorsavenum * 4, "Could not read: prior saves");
+						std::vector<int32_t> priorsaves;
+						if (priorsavenum > 1000000)
+							throw std::runtime_error("Implausible number of prior saves");
+						if (priorsavenum != 0) {
+							buffer = Buffer::ArrayBuffer(priorsavenum * 4);
+							READ_FILE(fsave, buffer.GetBuffer().first, priorsavenum * 4, "Could not read: prior saves");
 
-								for (size_t i = 0; i < priorsavenum; i++) {
-									priorsaves.push_back(buffer.Read<int32_t>());
-								}
+							for (size_t i = 0; i < priorsavenum; i++) {
+								priorsaves.push_back(buffer.Read<int32_t>());
 							}
-
-							if (ignorepriorsaves == false && priorsavenum > 0)
-							{
-								FormID t_nextFormID = _nextFormID;
-								auto t_runtime = _runtime;
-								auto t_totalrecords = _loadSave.totalRecords;
-
-								_priorSaves = priorsaves;
-
-								bool abort = false;
-								// check whether all prior saves exist
-								for (int64_t i = 0; i < priorsavenum; i++) {
-									if (_availableSaves.contains(priorsaves[i]) == false)
-									{
-										abort = true;
-										logcritical("Dependent save file {} cannot be found", priorsaves[i]);
-										_loadSave.error = true;
-										break;
-									}
-								}
-								if (!abort) {
-									for (int64_t i = 0; i < priorsavenum; i++) {
-										_loadSave.status = "Load save file " + std::to_string(i) + "/" + std::to_string(priorsavenum);
-										LoadIntern(_availableSaves[priorsaves[i]], true);
-									}
-								}
-							}
-
-							// load callback
-							buffer = Buffer::ArrayBuffer(1);
-							READ_FILE(fsave, buffer.GetBuffer().first, 1, "Could not read: callback exists?");
-							if (buffer.Read<bool>()) {
-								buffer = Buffer::ArrayBuffer(8);
-								READ_FILE(fsave, buffer.GetBuffer().first, 8, "Could not read: callback length");
-								size_t sz = buffer.Read<size_t>();
-								if (sz > 0) {
-									buffer = Buffer::ArrayBuffer(sz);
-									READ_FILE(fsave, buffer.GetBuffer().first, sz, "Could not read: callback");
-									callback = CreateFunction(buffer);
-									if (!callback) {
-										logcritical("Cannot read after save callback");
-									}
-								}
-							}
-
-							// establish compression and encryption
-							switch (compressionalgoritm) {
-							case CompressionAlgorithm::LZMA:
-								sbuf = new LZMAStreambuf(&fsave);
-								break;
-							case CompressionAlgorithm::None:
-							default:
-								sbuf = new Streambuf(&fsave);
-							}
-
-							std::istream save(sbuf);
-
-							// begin reading the save file content
-
-							size_t recordlength;
-							bool eof = false;
-							Buffer::ArrayBuffer lbuffer = Buffer::ArrayBuffer(8);
-
-							while (eof == false)
-							{
-								// read record length
-								lbuffer.ResetPos();
-								save.read((char*)lbuffer.GetBuffer().first, 8);
-								if (save.bad()) {
-									_loadSave.error = true;
-									throw new std::exception("Could not read record length: stream has gone bad");
-								}
-								if (save.eof()) {
-									eof = true;
-									continue;
-								}
-
-								recordlength = lbuffer.Read<size_t>();
-								// read record
-								Buffer::ArrayBuffer buffer(recordlength);
-								auto form = ReadFormAndRegister(buffer);
-
-								if (form->IsDeleted())
-									_hashmap.erase(form->GetFormID());
-								else {
-									// store important forms
-									if (form->GetType() == FormType::ExecutionHandler)
-										_executionHandler = form->As<ExecutionHandler>();
-									else if (form->GetType() == FormType::TaskController)
-										_taskController = form->As<TaskController>();
-								}
-								_loadSave.currentRecord++;
-								_loadSave.bytes += 8 + buffer.SizeWritten();
-							}
-
-							if (!ignorepriorsaves)
-								_loadSave.loaded = true;
 						}
-						break;
-					default:
-						logcritical("Save file has wrong version");
-						_loadSave.status = "Save file has wrong version identifier";
-						_loadSave.error = true;
-						break;
-					}
 
-				} else {
-					logcritical("Could not read savefile");
-					_loadSave.status = "Cannot load save file";
+						if (ignorepriorsaves == false && priorsavenum > 0) {
+							// the prior saves overwrite these with their (older) values, the newest save is authoritative
+							FormID t_nextFormID = _nextFormID;
+							auto t_runtime = _runtime;
+							auto t_totalrecords = _loadSave.totalRecords;
+
+							_priorSaves = priorsaves;
+
+							bool abort = false;
+							// check whether all prior saves exist
+							for (int64_t i = 0; i < priorsavenum; i++) {
+								if (_availableSaves.contains(priorsaves[i]) == false) {
+									abort = true;
+									logcritical("Dependent save file {} cannot be found", priorsaves[i]);
+									_loadSave.error = true;
+									break;
+								}
+							}
+							if (!abort) {
+								for (int64_t i = 0; i < priorsavenum; i++) {
+									_loadSave.status = "Load save file " + std::to_string(i) + "/" + std::to_string(priorsavenum);
+									LoadIntern(_availableSaves[priorsaves[i]], true);
+									if (_loadSave.error)
+										break;
+								}
+							}
+							if (abort || _loadSave.error)
+								throw std::runtime_error("Could not load the save files this save depends on");
+
+							_nextFormID = t_nextFormID;
+							_runtime = t_runtime;
+							_loadSave.totalRecords = t_totalrecords;
+							_loadSave.currentRecord = 0;
+							_loadSave.bytes = 0;
+							_lresolve->SetFinalSave(ignorepriorsaves);
+						}
+
+						// load callback
+						buffer = Buffer::ArrayBuffer(1);
+						READ_FILE(fsave, buffer.GetBuffer().first, 1, "Could not read: callback exists?");
+						if (buffer.Read<bool>()) {
+							buffer = Buffer::ArrayBuffer(8);
+							READ_FILE(fsave, buffer.GetBuffer().first, 8, "Could not read: callback length");
+							size_t sz = buffer.Read<size_t>();
+							if (sz > filelength)
+								throw std::runtime_error("Implausible callback length");
+							if (sz > 0) {
+								buffer = Buffer::ArrayBuffer(sz);
+								READ_FILE(fsave, buffer.GetBuffer().first, sz, "Could not read: callback");
+								callback = CreateFunction(buffer);
+								if (!callback) {
+									logcritical("Cannot read after save callback");
+								}
+							}
+						}
+
+						// version of the record stream (written in plain text right before the records)
+						uint32_t streamVersion = 0;
+						READ_FILE(fsave, &streamVersion, 4, "Could not read: stream version");
+
+						// establish compression and encryption
+						switch (compressionalgoritm) {
+						case CompressionAlgorithm::LZMA:
+							{
+								auto* lz = new LZMAStreambuf(&fsave);
+								sbuf = lz;
+								if (lz->GetVersion() != streamVersion)
+									throw std::runtime_error("Unsupported compressed stream version");
+							}
+							break;
+						case CompressionAlgorithm::None:
+						default:
+							if (streamVersion != 0)
+								throw std::runtime_error("Unsupported stream version");
+							sbuf = new Streambuf(&fsave);
+						}
+
+						std::istream save(sbuf);
+
+						// begin reading the save file content
+
+						Buffer::ArrayBuffer lbuffer(8);
+
+						while (true) {
+							// read record length (includes the 8 bytes of the length itself)
+							lbuffer.ResetPos();
+							save.read((char*)lbuffer.GetBuffer().first, 8);
+							if (save.bad()) {
+								_loadSave.error = true;
+								throw std::runtime_error("Could not read record length: stream has gone bad");
+							}
+							if (save.gcount() == 0 && save.eof())
+								break;  // clean end of the save
+							if (save.gcount() != 8) {
+								_loadSave.error = true;
+								throw std::runtime_error("Save file is truncated: incomplete record length");
+							}
+
+							const size_t recordlength = lbuffer.Read<size_t>();
+							if (recordlength <= 8 || recordlength > ((size_t)1 << 30)) {
+								_loadSave.error = true;
+								throw std::runtime_error("Save file is corrupt: implausible record length");
+							}
+							// read the record body
+							Buffer::ArrayBuffer record(&save, (int64_t)(recordlength - 8));
+							if ((size_t)record.Size() != recordlength - 8) {
+								_loadSave.error = true;
+								throw std::runtime_error("Save file is truncated: incomplete record");
+							}
+							auto form = ReadFormAndRegister(record);
+							if (!form) {
+								_loadSave.error = true;
+								throw std::runtime_error("Could not read a record (unknown form type or corrupt data)");
+							}
+
+							if (form->IsDeleted()) {
+								std::unique_lock<std::shared_mutex> guard(_hashmapLock);
+								_hashmap.erase(form->GetFormID());
+							} else {
+								// store important forms
+								if (form->GetType() == FormType::ExecutionHandler)
+									_executionHandler = form->As<ExecutionHandler>();
+								else if (form->GetType() == FormType::TaskController)
+									_taskController = form->As<TaskController>();
+							}
+							_loadSave.currentRecord++;
+							_loadSave.bytes += recordlength;
+						}
+
+						if (!ignorepriorsaves)
+							_loadSave.loaded = true;
+					}
+					break;
+				default:
+					logcritical("Save file has wrong version");
+					_loadSave.status = "Save file has wrong version identifier";
 					_loadSave.error = true;
+					break;
 				}
 
-				// close file
-				if (sbuf != nullptr)
-					delete sbuf;
-				fsave.close();
-
-				if (_loadSave.loaded && !ignorepriorsaves)
-				{
-					// perform post load operations
-
-					_loadSave.status = "Initializing Records Early...";
-					_loadSave.currentRecord = 0;
-					_loadSave.totalRecords = _hashmap.size();
-					loginfo("Initilizing records early");
-
-					std::deque<FormID> eraselist;
-
-					for (auto& [id, form] : _hashmap) {
-						if (form)
-							form->InitializeEarly(_lresolve);
-						else
-							eraselist.push_back(id);
-					}
-					for (auto x : eraselist)
-						_hashmap.erase(x);
-
-					
-					_loadSave.status = "Resolving Records...";
-
-					loginfo("Resolving records...");
-					_loadSave.totalRecords = _lresolve->TaskCountEarly();
-					_loadSave.currentRecord = 0;
-					_lresolve->ResolveEarly(_loadSave.currentRecord);
-
-					loginfo("Resolved records.");
-					loginfo("Initializing records late...");
-
-					// lua / script registrations for the thread
-
-					_loadSave.status = "Initializing Records Late...";
-					_loadSave.totalRecords = _hashmap.size();
-					_loadSave.currentRecord = 0;
-					for (auto& [id, form] : _hashmap) {
-						if (form)
-							form->InitializeLate(_lresolve);
-						_loadSave.currentRecord++;
-					}
-
-					loginfo("Resolving records late...");
-					_loadSave.status = "Resolving Records Late...";
-					_loadSave.totalRecords = _lresolve->TaskCountLate();
-					_loadSave.currentRecord = 0;
-					_lresolve->ResolveLate(_loadSave.currentRecord);
-
-					// unregister lua / script
-
-					if (callback && _settings->ResetTasks() == false)
-					{
-						_taskController->AddTask(callback);
-					}
-
-					if (_settings->ResetTasks())
-					{
-						_taskController->ClearTasks();
-						_executionHandler->ClearExecutions();
-					}
-				}
-			}
-			catch (std::exception& e) {
-				if (sbuf != nullptr)
-					delete sbuf;
-				fsave.close();
-
-				logcritical("Could not read save file due to error: {}", e.what());
-				_loadSave.status = "Cannot load save file due to error";
+			} else {
+				logcritical("Could not read savefile");
+				_loadSave.status = "Cannot load save file";
 				_loadSave.error = true;
 			}
 
+			// close file
+			if (sbuf != nullptr)
+				delete sbuf;
+			fsave.close();
 
-			_loadSave._savelock.unlock();
-		} else {
-			logwarn("Cannot acquire save lock");
+			if (_loadSave.loaded && !ignorepriorsaves) {
+				// perform post load operations
+
+				_loadSave.status = "Initializing Records Early...";
+				_loadSave.currentRecord = 0;
+				_loadSave.totalRecords = _hashmap.size();
+				loginfo("Initilizing records early");
+
+				std::deque<FormID> eraselist;
+
+				for (auto& [id, form] : _hashmap) {
+					if (form)
+						form->InitializeEarly(_lresolve);
+					else
+						eraselist.push_back(id);
+				}
+				for (auto x : eraselist)
+					_hashmap.erase(x);
+
+				_loadSave.status = "Resolving Records...";
+
+				loginfo("Resolving records...");
+				_loadSave.totalRecords = _lresolve->TaskCountEarly();
+				_loadSave.currentRecord = 0;
+				_lresolve->ResolveEarly(_loadSave.currentRecord);
+
+				loginfo("Resolved records.");
+				loginfo("Initializing records late...");
+
+				// lua / script registrations for the thread
+
+				_loadSave.status = "Initializing Records Late...";
+				_loadSave.totalRecords = _hashmap.size();
+				_loadSave.currentRecord = 0;
+				for (auto& [id, form] : _hashmap) {
+					if (form)
+						form->InitializeLate(_lresolve);
+					_loadSave.currentRecord++;
+				}
+
+				loginfo("Resolving records late...");
+				_loadSave.status = "Resolving Records Late...";
+				_loadSave.totalRecords = _lresolve->TaskCountLate();
+				_loadSave.currentRecord = 0;
+				_lresolve->ResolveLate(_loadSave.currentRecord);
+
+				// unregister lua / script
+
+				if (callback && _settings->ResetTasks() == false) {
+					_taskController->AddTask(callback);
+				}
+
+				if (_settings->ResetTasks()) {
+					_taskController->ClearTasks();
+					_executionHandler->ClearExecutions();
+				}
+			}
+		} catch (std::exception& e) {
+			if (sbuf != nullptr)
+				delete sbuf;
+			fsave.close();
+
+			logcritical("Could not read save file due to error: {}", e.what());
+			_loadSave.status = "Cannot load save file due to error";
 			_loadSave.error = true;
 		}
 	}
@@ -606,6 +631,14 @@ namespace CommonLib
 		StartProfiling;
 		_settings = settings;
 
+		// LoadIntern (and the recursive loads of prior saves) rely on the caller holding the save lock
+		std::unique_lock<std::mutex> saveGuard(_loadSave._savelock, std::try_to_lock);
+		if (!saveGuard.owns_lock()) {
+			logwarn("Cannot acquire save lock");
+			_loadSave.error = true;
+			return false;
+		}
+
 		_loadSave.status = "Finding save files...";
 		_loadSave.active = true;
 		_loadSave.totalRecords = 0;
@@ -626,6 +659,7 @@ namespace CommonLib
 
 		if (files.empty()) {
 			logwarn("No save files were found with the unique name {}", _settings->GetDataSettings()._saveFileName.string());
+			_loadSave.active = false;
 			return false;
 		}
 
@@ -662,6 +696,11 @@ namespace CommonLib
 			_loadedSaveNumber = number;
 		} else {
 			// with highest number is last in map
+			if (_availableSaves.empty()) {
+				logwarn("No usable save files were found");
+				_loadSave.active = false;
+				return false;
+			}
 			auto itr = _availableSaves.rbegin();
 			found = true;
 			highest = itr->first;
@@ -674,9 +713,12 @@ namespace CommonLib
 		if (found) {
 			_saveNumber = highest + 1;
 			LoadIntern(fullname);
-			return true;
+			_loadSave.active = false;
+			// a failed load must not look like success: the caller would skip creating a fresh session
+			return !_loadSave.error && _loadSave.loaded;
 		} else {
 			logwarn("Could not find save file with the given number / Could not find any save files");
+			_loadSave.active = false;
 			return false;
 		}
 	}
@@ -698,9 +740,15 @@ namespace CommonLib
 
 			bool incrementalSave = _settings->GetDataSettings()._incrementalSaveFiles && (_settings->GetDataSettings()._createFullSaveEvery == 0 || _saveNumber % _settings->GetDataSettings()._createFullSaveEvery != 0);
 
+			// state that has to be cleaned up if the save fails half way
+			Streambuf* sbuf = nullptr;
+			bool frozen = false;
+			std::filesystem::path savefile;
+
 			try {
 				// create a new file
 				std::string name = GetSaveName();
+				savefile = _settings->GetDataSettings()._savePath / name;
 				if (!std::filesystem::exists(_settings->GetDataSettings()._savePath))
 					std::filesystem::create_directories(_settings->GetDataSettings()._savePath);
 				std::ofstream fsave = std::ofstream(_settings->GetDataSettings()._savePath / name, std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
@@ -711,6 +759,7 @@ namespace CommonLib
 					_taskController->RequestFreeze();
 					_executionHandler->Freeze(false);
 					_taskController->Freeze();
+					frozen = true;
 
 					// encryption???
 
@@ -781,7 +830,6 @@ namespace CommonLib
 					_loadSave.totalRecords = _hashmap.size();
 					_loadSave.currentRecord = 0;
 
-					Streambuf* sbuf = nullptr;
 					uint32_t streamVersion = 0;
 					switch (_settings->GetDataSettings()._compressionAlgorithm) {
 					case CompressionAlgorithm::LZMA:
@@ -843,7 +891,10 @@ namespace CommonLib
 					save.flush();
 					sbuf->flush();
 					delete sbuf;
+					sbuf = nullptr;
 					fsave.flush();
+					if (!fsave.good())
+						throw std::runtime_error("Could not write the save file completely");
 					fsave.close();
 					// the file was successfully written, so now clean up and prepare for continuation
 
@@ -858,6 +909,7 @@ namespace CommonLib
 					// unlock task controller and execution handler
 					_taskController->Thaw();
 					_executionHandler->Thaw();
+					frozen = false;
 
 					_loadSave.status = "Saved session.";
 					loginfo("Saved session.");
@@ -870,6 +922,19 @@ namespace CommonLib
 			} catch (std::exception& e) {
 				_loadSave.status = "Failed to save session.";
 				logcritical("A critical error occured while saving: {}", e.what());
+				// a half written save must not be picked up by the next load, and the handlers must run again
+				if (sbuf) {
+					delete sbuf;
+					sbuf = nullptr;
+				}
+				std::error_code ec;
+				if (!savefile.empty())
+					std::filesystem::remove(savefile, ec);
+				if (frozen) {
+					_taskController->Thaw();
+					_executionHandler->Thaw();
+					frozen = false;
+				}
 			}
 
 			if (callback) {

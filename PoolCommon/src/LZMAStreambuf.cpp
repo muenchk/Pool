@@ -50,6 +50,12 @@ namespace CommonLib
 		if (_in->bad())
 			throw std::runtime_error("LZMAStreamBuf: Error while reading the provided input stream!");
 
+		if (_in->gcount() <= 0) {
+			// nothing left: report EOF instead of handing out stale buffer content
+			setg(_buffer.get(), _buffer.get(), _buffer.get());
+			return traits_type::eof();
+		}
+
 		setg(_buffer.get(), _buffer.get(), _buffer.get() + _in->gcount());
 		return traits_type::to_int_type(*(_buffer.get()));
 	}
