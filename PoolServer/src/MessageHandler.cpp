@@ -4,6 +4,7 @@
 
 #include "CommonLib/Network/Communication.h"
 #include "Communication.h"
+#include "UserManager.h"
 
 
 #pragma push_macro("SendMessage")
@@ -32,7 +33,12 @@ namespace ServerN
 				try {
 					auto imessage = CommonLib::Network::FunctionRegistry::CreateMessage(buffer);
 					if (imessage) {
-						communication->HandleMessage(message.clientFormID, imessage);
+						// the message is owned by us from here on
+						std::unique_ptr<CommonLib::Network::Functions::IMessage> owned(imessage);
+						if (message.fromUserClient)
+							communication->HandleUserMessage(message.connectionID, imessage);
+						else
+							communication->HandleMessage(message.clientFormID, imessage);
 					}
 				}
 				catch (std::exception& e) {
@@ -47,13 +53,22 @@ namespace ServerN
 	void MessageHandler::ReceivedMessage(uint64_t clientID, unsigned char* data, size_t size)
 	{
 		Message mes;
+		mes.connectionID = clientID;
+		// Who sent this? Only authenticated, registered connections get here. UI clients are users, not Computers.
+		std::shared_ptr<Client> sender;
 		{
-			Spinlock guardc(_clientRegistryLock);
-			if (auto itr = _clientRegistry.left.find(clientID); itr != _clientRegistry.left.end()) {
-				mes.clientFormID = itr->second;
-			} 
+			Spinlock guard(_clientMapLock);
+			if (auto itr = _clientMap.find(clientID); itr != _clientMap.end())
+				sender = itr->second;
 		}
-		if (mes.clientFormID == 0) {
+		if (sender && !sender->isAgent()) {
+			mes.fromUserClient = true;
+		} else if (sender) {
+			Spinlock guardc(_clientRegistryLock);
+			if (auto itr = _clientRegistry.left.find(clientID); itr != _clientRegistry.left.end())
+				mes.clientFormID = itr->second;
+		}
+		if (!sender || (!mes.fromUserClient && mes.clientFormID == 0)) {
 			logwarn("Dropped message from unregistered client {}", Utility::GetHex(clientID));
 			delete data;
 			return;
@@ -67,12 +82,12 @@ namespace ServerN
 	{
 		// find client
 		std::shared_ptr<Client> client;
-		uint64_t clientID;
+		uint64_t clientID = 0;
 		// get client id
 		{
 			Spinlock guard3(_clientRegistryLock);
 
-			if (auto itr = _clientRegistry.right.find(clientID); itr != _clientRegistry.right.end()) {
+			if (auto itr = _clientRegistry.right.find(clientFormID); itr != _clientRegistry.right.end()) {
 				clientID = itr->second;
 			} else {
 				logwarn("Cannot send message: client not registered");
@@ -90,6 +105,28 @@ namespace ServerN
 			}
 		}
 		// send message
+		client->send(data, size);
+		return true;
+	}
+	bool MessageHandler::IsLocalConnection(uint64_t connectionID)
+	{
+		Spinlock guard(_clientMapLock);
+		if (auto itr = _clientMap.find(connectionID); itr != _clientMap.end())
+			return itr->second->isLocal();
+		return false;
+	}
+	bool MessageHandler::SendToConnection(uint64_t connectionID, unsigned char* data, size_t size)
+	{
+		std::shared_ptr<Client> client;
+		{
+			Spinlock guard(_clientMapLock);
+			if (auto itr = _clientMap.find(connectionID); itr != _clientMap.end())
+				client = itr->second;
+		}
+		if (!client) {
+			logwarn("Cannot send message: connection {} not found", Utility::GetHex(connectionID));
+			return false;
+		}
 		client->send(data, size);
 		return true;
 	}
@@ -129,6 +166,12 @@ namespace ServerN
 	}
 	void MessageHandler::RegisterClient(std::shared_ptr<Client> client, uint64_t clientID)
 	{
+		if (!client->isAgent()) {
+			// A UI client: a user at a keyboard, not a machine. No Computer form; it only talks to the user management.
+			Spinlock guard3(_clientMapLock);
+			_clientMap.insert_or_assign(clientID, client);
+			return;
+		}
 		bool registered = false;
 		FormID clientFormID = 0;
 		{
@@ -173,6 +216,7 @@ namespace ServerN
 	}
 	void MessageHandler::UnregisterClient(uint64_t clientID)
 	{
+		UserManager::GetSingleton()->EndSession(clientID);
 		FormID clientFormID = 0;
 		{
 			Spinlock guard(_clientRegistryLock);

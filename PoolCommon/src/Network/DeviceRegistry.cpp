@@ -316,7 +316,7 @@ namespace CommonLib
 				for (const auto& [n, rec] : records_)
 					if (n != name && rec.ekId == p.ekId)
 						logwarn("[devices] TPM of '{}' is already enrolled as '{}'", name, n);
-			records_[name] = DeviceRecord{ name, p.kind, p.trust, p.spkiDer, p.pqSpkiDer, p.ekId };
+			records_[name] = DeviceRecord{ name, p.kind, p.trust, p.spkiDer, p.pqSpkiDer, p.ekId, p.role };
 			save();
 		}
 
@@ -345,7 +345,7 @@ namespace CommonLib
 			}
 		}
 
-		// File format, one device per line: name kind trust spkiHex ekId   (ekId may be "-")
+		// File format, one device per line: name kind trust spkiHex ekId pqSpkiHex role   (ekId / pqSpkiHex may be "-")
 		void DeviceRegistry::load()
 		{
 			const auto f = dir_ / "devices.txt";
@@ -355,11 +355,14 @@ namespace CommonLib
 			std::string line;
 			while (std::getline(in, line)) {
 				std::istringstream ls(line);
-				std::string name, spki, ek, pq = "-";
+				std::string name, spki, ek, pq = "-", role = kRoleAgent;
 				int kind = 0, trust = 0;
 				if (!(ls >> name >> kind >> trust >> spki >> ek))
 					continue;
-				ls >> pq;  // absent in records written before the post-quantum key existed
+				ls >> pq;    // absent in records written before the post-quantum key existed
+				ls >> role;  // absent in records written before roles existed: treated as agent (strictest)
+				if (role != kRoleAgent && role != kRoleClient)
+					role = kRoleAgent;
 				DeviceRecord r;
 				r.name = name;
 				r.kind = static_cast<DeviceKeyKind>(kind);
@@ -367,6 +370,7 @@ namespace CommonLib
 				r.spkiDer = fromHex(spki);
 				r.ekId = ek == "-" ? "" : ek;
 				r.pqSpkiDer = pq == "-" ? "" : fromHex(pq);
+				r.role = role;
 				records_[name] = std::move(r);
 			}
 		}
@@ -376,7 +380,7 @@ namespace CommonLib
 			std::string out;
 			for (const auto& [n, r] : records_)
 				out += n + " " + std::to_string(static_cast<int>(r.kind)) + " " + std::to_string(static_cast<int>(r.trust)) + " " +
-				       toHex(r.spkiDer) + " " + (r.ekId.empty() ? "-" : r.ekId) + " " + (r.pqSpkiDer.empty() ? "-" : toHex(r.pqSpkiDer)) + "\n";
+				       toHex(r.spkiDer) + " " + (r.ekId.empty() ? "-" : r.ekId) + " " + (r.pqSpkiDer.empty() ? "-" : toHex(r.pqSpkiDer)) + " " + r.role + "\n";
 			writeFile(dir_ / "devices.txt", out, 0600);
 		}
 	}

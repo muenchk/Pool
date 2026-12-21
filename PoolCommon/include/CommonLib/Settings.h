@@ -1,6 +1,11 @@
 #pragma once
 
 #include <filesystem>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+
+using json = nlohmann::json;
 
 namespace CommonLib
 {
@@ -19,7 +24,7 @@ namespace CommonLib
 
 		bool disableExecutionHandlerSleep = false;
 
-		int32_t maxUsedMemoryPerExecution = 200 * 1024 * 1024;
+		int64_t maxUsedMemoryPerExecution = 200 * 1024 * 1024;
 		bool useFragmentTimeout = false;
 		std::chrono::microseconds fragmentTimeout = std::chrono::microseconds(0);
 		std::chrono::microseconds timeout = std::chrono::microseconds(0);
@@ -89,6 +94,7 @@ namespace CommonLib
 	public:
 		bool ResetTasks() { return global._resetTasks; }
 
+		int32_t Execution_MaxConcurrentExecutions() { return exec.maxConcurrentExecutions; }
 		bool Execution_DisableExecutionHandlerSleep() { return exec.disableExecutionHandlerSleep; }
 
 		uint32_t Execution_MaxUsedMemory() { return exec.maxUsedMemoryPerExecution; }
@@ -99,5 +105,8 @@ namespace CommonLib
 
 		DataSettings& GetDataSettings() { return data; }
 		TaskControllerSettings& GetTaskControllerSettings() { return task; }
+
+		void LoadSettings(json& j);
+		void SaveSettings(json& j);
 	};
 }

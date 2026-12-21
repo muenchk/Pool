@@ -77,3 +77,18 @@ One CMake project (`PoolClient/CMakeLists.txt`), two targets created by `pool_ad
 - README files are placeholders.
 - `Schedule`, `ExecutionTask`, `ACL::AddUserPermission`, `Settings::LoadSettings`, and client message handling are unfinished stubs.
 - `MessageHandler` frees received buffers with `delete` on a `new[]`-style buffer in client (`delete message.data`) — verify allocation form before touching.
+
+## Roles, users and permissions (added with the user account work)
+
+- **Enrollment role**: tokens are issued with a role: `PoolServer --new-token <name> [agent|client]` (default `agent`). Stored in `tokens.txt` / `devices.txt`. **agent** devices must meet the server's `minTrust` (TPM); **client** (UI) devices are exempt and the UI build always uses a software device key (`DeviceKeyPolicy::SoftwareOnly`). Servers only send signed tasks to agents; UI clients may only send user-management messages.
+- **Server sessions**: `Server::handleConnection` sets `Channel::SetClientID`, `ServerController::OnConnect` calls `MessageHandler::RegisterClient`. Agents → `Computer` forms and `Communication::HandleMessage`; UI clients → `Communication::HandleUserMessage` (only Login / CreateUser / GrantPermissions, see `Network/UserMessages.h`). `Client::isLocal()` = loopback or peer address == the address it reached us on.
+- **`UserManager`** (`PoolServer/src/UserManager.cpp`) owns all account rules:
+  - Default `Administrator` (`User::IsDefaultAdministrator`, all permissions incl. `Root`) is created on first start with a random password printed once to stdout (never logged); `--reset-admin-password` makes a new one. It can only log in from a local connection (checked before the password).
+  - `CreateNewUser` permission needed to create users; granting needs `GrantUserPermissions` and only permissions the granter holds; `GrantUserPermissions` can only be granted by the default Administrator; `Root` can never be granted; everyone gets `Login`.
+  - Passwords: PBKDF2-HMAC-SHA512 (600k iterations, per-user salt, constant-time compare) in `User`. 5 failed logins lock a user / a connection for 5 min. Users are `User` forms persisted through `IData::Save` after each change.
+  - Permission bits live in `CommonLib/Permissions.h` (shared with the UI client).
+- **UI client**: `UserSession` (login state, thread-safe) + `Communication::Login/CreateUser/GrantPermissions`; ImGui panel in `UI/UIMain.cpp`. The server remembers a login per connection, so the client resets on (dis)connect.
+- Not done: revoking permissions, changing passwords, deleting/listing users, a UI for managing agents.
+
+## Building from a plain shell
+Visual Studio's CMake/Ninja are not on PATH. Use a .bat that calls `D:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat`, adds `...\Common7\IDE\CommonExtensions\Microsoft\CMake\{CMake\bin,Ninja}` to PATH, then `cmake --build build\win-debug [--target PoolAgent|PoolClient]` inside the project dir. Linking fails with LNK1104 while the user's `PoolServer.exe` / `PoolAgent.exe` are running; do not kill them, objects still compile.

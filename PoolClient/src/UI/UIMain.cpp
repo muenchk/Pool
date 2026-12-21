@@ -42,6 +42,112 @@ void framebuffer_size_callback(GLFWwindow* /*window*/, int width, int height)
 
 #endif
 
+#ifdef EnableUI
+#	include "Communication.h"
+#	include "UserSession.h"
+#	include "CommonLib/Permissions.h"
+
+namespace
+{
+	using CommonLib::UserPermissions;
+
+	struct PermissionEntry
+	{
+		uint64_t bit;
+		const char* name;
+	};
+	// Root is not listed: it can never be granted.
+	constexpr PermissionEntry kPermissions[] = {
+		{ UserPermissions::ViewDevices, "View devices" },
+		{ UserPermissions::ViewDeviceStatus, "View device status" },
+		{ UserPermissions::EnrollDevice, "Enroll devices" },
+		{ UserPermissions::CreateNewUser, "Create new users" },
+		{ UserPermissions::ChangeUserCredentials, "Change user credentials" },
+		{ UserPermissions::SubmitUserJobs, "Submit user jobs" },
+		{ UserPermissions::SubmitRootJobs, "Submit root jobs" },
+		{ UserPermissions::GrantUserPermissions, "Grant user permissions (makes the user an admin)" },
+		{ UserPermissions::GrantDevicePermissions, "Grant device permissions" },
+	};
+
+	// Checkboxes for the permissions the logged in user could hand out. The server enforces the real rules
+	// (only own permissions, GrantUserPermissions only from Administrator); this only hides what cannot work.
+	uint64_t PermissionPicker(const ClientN::UserSession::State& state, uint64_t& mask)
+	{
+		for (const auto& p : kPermissions) {
+			if (!state.Has(p.bit))
+				continue;
+			if (p.bit == UserPermissions::GrantUserPermissions && !state.IsAdministrator())
+				continue;
+			bool on = (mask & p.bit) != 0;
+			if (ImGui::Checkbox(p.name, &on))
+				mask = on ? (mask | p.bit) : (mask & ~p.bit);
+		}
+		return mask;
+	}
+
+	void DrawAccountPanel()
+	{
+		static char user[64] = "";
+		static char password[160] = "";
+		static char newName[64] = "";
+		static char newFullName[160] = "";
+		static char newPassword[160] = "";
+		static uint64_t newPermissions = 0;
+		static char grantName[64] = "";
+		static uint64_t grantPermissions = 0;
+
+		auto* comm = ClientN::Communication::GetSingleton();
+		const auto state = ClientN::UserSession::GetSingleton()->Get();
+
+		ImGui::TextUnformatted("Account");
+		ImGui::Separator();
+		if (!state.loggedIn) {
+			ImGui::InputText("User", user, sizeof(user));
+			ImGui::InputText("Password", password, sizeof(password), ImGuiInputTextFlags_Password);
+			ImGui::BeginDisabled(state.busy);
+			if (ImGui::Button("Log in")) {
+				std::string pw = password;
+				comm->Login(user, pw);
+				memset(password, 0, sizeof(password));
+			}
+			ImGui::EndDisabled();
+			ImGui::TextDisabled("\"Administrator\" can only log in on the machine the server runs on.");
+		} else {
+			ImGui::Text("Logged in as %s", state.username.c_str());
+			ImGui::BeginDisabled(state.busy);
+
+			if (state.Has(UserPermissions::CreateNewUser)) {
+				ImGui::SeparatorText("Create user");
+				ImGui::InputText("Name##new", newName, sizeof(newName));
+				ImGui::InputText("Full name##new", newFullName, sizeof(newFullName));
+				ImGui::InputText("Password##new", newPassword, sizeof(newPassword), ImGuiInputTextFlags_Password);
+				if (state.Has(UserPermissions::GrantUserPermissions))
+					PermissionPicker(state, newPermissions);
+				if (ImGui::Button("Create user")) {
+					std::string pw = newPassword;
+					if (comm->CreateUser(newName, newFullName, pw, newPermissions)) {
+						memset(newPassword, 0, sizeof(newPassword));
+						newPermissions = 0;
+					}
+					memset(newPassword, 0, sizeof(newPassword));
+				}
+			}
+
+			if (state.Has(UserPermissions::GrantUserPermissions)) {
+				ImGui::SeparatorText("Grant permissions");
+				ImGui::InputText("User##grant", grantName, sizeof(grantName));
+				PermissionPicker(state, grantPermissions);
+				if (ImGui::Button("Grant"))
+					comm->GrantPermissions(grantName, grantPermissions);
+			}
+			ImGui::EndDisabled();
+		}
+		if (!state.status.empty())
+			ImGui::TextWrapped("%s", state.status.c_str());
+	}
+}
+#endif
+
 namespace ClientN
 {
 
@@ -133,7 +239,7 @@ namespace ClientN
 			ImGui::NewFrame();
 
 
-			ImGui::TextUnformatted("Hello World");
+			DrawAccountPanel();
 			
 			// Rendering
 			ImGui::Render();

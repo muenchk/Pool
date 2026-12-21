@@ -7,6 +7,7 @@
 #include "MessageHandler.h"
 #include "Settings.h"
 #include "Objects/User.h"
+#include "UserManager.h"
 
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -75,20 +76,46 @@ int main(int argc, char** argv)
 	std::filesystem::path settingspath = findPath(CommonLib::Privileges::IsRunningElevated() ? _configPaths : _configPathLocal);
 
 	settings->LoadSettings(settingspath);
+	settings->SaveSettings(settingspath);
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	RegisterFactories();  // server specific forms (User) must be known before the save is loaded
 	session->SetFormCreateCallback(FormCreated);
 	session->SetFormDeleteCallback(FormDeleted);
-	session->Load(settings);
+	if (!session->Load(settings)) {
+		session->CreateSession(settings);
+	}
+	session->Run();
 	auto computers = session->GetFormsOfType<Computer>();
 	MessageHandler::GetSingleton()->SetData(session);
+	UserManager::GetSingleton()->SetData(session);
 	for (auto computer : computers) {
 		MessageHandler::GetSingleton()->RegisterComputer(computer);
 	}
 
 	if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
-		std::cerr << "usage: " << argv[0] << " [--new-token <client-name>]\n";
+		std::cerr << "usage: " << argv[0] << " [--new-token <client-name> [agent|client]] | [--reset-admin-password]\n";
 		return 1;
 	}
+
+	if (argc == 2 && std::string(argv[1]) == "--reset-admin-password") {
+		const std::string password = UserManager::GetSingleton()->ResetAdministratorPassword();
+		if (password.empty())
+			return 1;
+		std::cout << "New password for '" << CommonLib::kAdministratorName << "': " << password << "\n(shown once; it is not stored anywhere in clear text)\n";
+		return 0;
+	}
+
+	// First start: create the default Administrator account.
+	if (const std::string password = UserManager::GetSingleton()->EnsureAdministrator(); !password.empty()) {
+		std::cout << "\n=====================================================================\n"
+				  << " Default account created:  " << CommonLib::kAdministratorName << "\n"
+				  << " Password:                 " << password << "\n"
+				  << " Shown once (not stored in clear text). This account can only log in\n"
+				  << " from the machine the server runs on. Lost it? Run the server with\n"
+				  << " --reset-admin-password\n"
+				  << "=====================================================================\n\n";
+	}
+
 	std::cout << argc << "\n";
 	if (argc >= 3 && std::string(argv[1]) == "--new-token") {
 		CertificateManager certs(settings->GetCertificatePath());
@@ -99,7 +126,12 @@ int main(int argc, char** argv)
 		certs.ensureCA();
 		certs.ensureServerCert(san ? san : "DNS:localhost,IP:127.0.0.1");
 
-		std::cout << "Enrollment token for '" << argv[2] << "': " << certs.createEnrollmentToken(argv[2])
+		const std::string role = argc >= 4 ? argv[3] : CommonLib::Network::kRoleAgent;
+		if (role != CommonLib::Network::kRoleAgent && role != CommonLib::Network::kRoleClient) {
+			std::cerr << "role must be \"agent\" or \"client\"\n";
+			return 1;
+		}
+		std::cout << "Enrollment token for " << role << " '" << argv[2] << "': " << certs.createEnrollmentToken(argv[2], role)
 				  << "\nCopy " << certs.caCertPath() << " to the client's data dir as ca.crt.\n";
 		return 0;
 	}
@@ -110,4 +142,7 @@ int main(int argc, char** argv)
 	});
 	th.join();
 	MessageHandler::GetSingleton()->StopAsyncHandler();
+	session->Save(nullptr);
+	session->Stop(true);
+	session->Dispose();
 }

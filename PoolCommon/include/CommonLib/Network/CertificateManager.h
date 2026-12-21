@@ -32,6 +32,18 @@ namespace CommonLib
 		inline constexpr int kServerCertDays = 90;
 		inline constexpr int kServerRenewWithinDays = 30;
 
+		// What kind of application an enrollment token (and so the device) is for.
+		// Agents (headless machines) must meet the server's minimum device-key trust level (TPM);
+		// UI clients may run anywhere, with a plain software device key.
+		inline const std::string kRoleAgent = "agent";
+		inline const std::string kRoleClient = "client";
+
+		struct EnrollmentInfo
+		{
+			std::string name;  // becomes the CN of the certificate
+			std::string role;  // kRoleAgent | kRoleClient
+		};
+
 		class CertificateManager
 		{
 		public:
@@ -58,7 +70,10 @@ namespace CommonLib
 
 			// Creates a single-use enrollment token bound to a client name (this becomes
 			// the CN of the client's certificate). Hand it to the client out of band.
-			std::string createEnrollmentToken(const std::string& clientName);
+			std::string createEnrollmentToken(const std::string& clientName, const std::string& role = kRoleAgent);  // role: kRoleAgent or kRoleClient
+			// Same as the two below, but also return the role the token was issued for.
+			std::optional<EnrollmentInfo> peekEnrollment(const std::string& token) const;
+			std::optional<EnrollmentInfo> consumeEnrollment(const std::string& token);
 
 			// Returns the client name a valid token is bound to WITHOUT burning it.
 			std::optional<std::string> peekEnrollmentToken(const std::string& token) const;

@@ -22,7 +22,6 @@ namespace CommonLib
 		size_t size_1 = 8    // type
 		                + 4  // version
 		                + 8  // _formid
-		                + 8  // _flags
 			;
 
 		size_1 += _flags.GetDataSize();

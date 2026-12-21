@@ -1,6 +1,12 @@
 #include "Communication.h"
 #include "MessageHandler.h"
 
+#ifdef POOL_CLIENT
+#	include "CommonLib/Network/UserMessages.h"
+#	include "UserSession.h"
+#	include <openssl/crypto.h>
+#endif
+
 #pragma push_macro("SendMessage")
 #undef SendMessage
 
@@ -112,11 +118,125 @@ namespace ClientN
 			break;
 		}
 #else
-		// The UI client only observes: it never executes server tasks. Handlers for server data
-		// (computers, status of agents, form updates) are added here as the UI grows.
-		loginfo("received function {} (verified: {})", message->FunctionType(), verified);
+		// The UI client never executes server tasks; it only receives answers to its own user management requests.
+		switch (message->FunctionType()) {
+		case ServerFunctions::Login:
+			if (auto r = dynamic_cast<Server::LoginResponse*>(message)) {
+				if (auto request = Answered(message))
+					UserSession::GetSingleton()->OnLoginResponse(request->username, r->result, r->permissions, r->message);
+			}
+			break;
+		case ServerFunctions::CreateUser:
+			if (auto r = dynamic_cast<Server::CreateUserResponse*>(message)) {
+				if (Answered(message))
+					UserSession::GetSingleton()->OnCreateResponse(r->result, r->permissions, r->message);
+			}
+			break;
+		case ServerFunctions::GrantPermissions:
+			if (auto r = dynamic_cast<Server::GrantPermissionsResponse*>(message)) {
+				if (Answered(message))
+					UserSession::GetSingleton()->OnGrantResponse(r->result, r->permissions, r->message);
+			}
+			break;
+		default:
+			loginfo("received function {} (verified: {})", message->FunctionType(), verified);
+			break;
+		}
 #endif
 	}
 }
+
+#ifdef POOL_CLIENT
+namespace ClientN
+{
+	namespace
+	{
+		void Wipe(std::string& s)
+		{
+			OPENSSL_cleanse(s.data(), s.size());
+			s.clear();
+		}
+	}
+
+	uint64_t Communication::Expect(uint64_t function, const std::string& username)
+	{
+		auto* request = new UserCorrespondence;
+		request->function = function;
+		request->username = username;
+		return _info.GetCorrespondenceID(request);
+	}
+
+	std::unique_ptr<Communication::UserCorrespondence> Communication::Answered(IMessage* response)
+	{
+		const uint64_t function = response->FunctionType();
+		ICorrespondence* taken = nullptr;
+		if (response->messageType == CommonLib::Network::Functions::MessageType::Response && response->correspondenceID != 0) {
+			taken = _info.TakeCorrespondence(response->correspondenceID, [function](ICorrespondence* c) {
+				auto* pending = dynamic_cast<UserCorrespondence*>(c);
+				return pending && pending->function == function;
+			});
+		}
+		if (!taken) {
+			logwarn("ignoring response to function {} (correspondence {}): no matching pending request (unsolicited or replayed)", function, Utility::GetHex(response->correspondenceID));
+			return nullptr;
+		}
+		return std::unique_ptr<UserCorrespondence>(static_cast<UserCorrespondence*>(taken));
+	}
+
+	bool Communication::Login(const std::string& username, std::string& password)
+	{
+		UserSession::GetSingleton()->BeginRequest();
+		Client::LoginRequest request;
+		request.correspondenceID = Expect(ServerFunctions::Login, username);
+		request.username = username;
+		request.password = password;
+		Wipe(password);
+		const bool sent = Send(request);
+		Wipe(request.password);
+		if (!sent)
+		{
+			_info.DeleteCorrespondence(request.correspondenceID);
+			UserSession::GetSingleton()->OnLoginResponse(username, CommonLib::Network::UserResult::ServerError, 0, "not connected to the server");
+		}
+		return sent;
+	}
+
+	bool Communication::CreateUser(const std::string& username, const std::string& fullname, std::string& password, uint64_t permissions)
+	{
+		UserSession::GetSingleton()->BeginRequest();
+		Client::CreateUserRequest request;
+		request.correspondenceID = Expect(ServerFunctions::CreateUser);
+		request.username = username;
+		request.fullname = fullname;
+		request.password = password;
+		request.permissions = permissions;
+		Wipe(password);
+		const bool sent = Send(request);
+		Wipe(request.password);
+		if (!sent)
+		{
+			_info.DeleteCorrespondence(request.correspondenceID);
+			UserSession::GetSingleton()->OnCreateResponse(CommonLib::Network::UserResult::ServerError, 0, "not connected to the server");
+		}
+		return sent;
+	}
+
+	bool Communication::GrantPermissions(const std::string& username, uint64_t permissions)
+	{
+		UserSession::GetSingleton()->BeginRequest();
+		Client::GrantPermissionsRequest request;
+		request.correspondenceID = Expect(ServerFunctions::GrantPermissions);
+		request.username = username;
+		request.permissions = permissions;
+		const bool sent = Send(request);
+		if (!sent)
+		{
+			_info.DeleteCorrespondence(request.correspondenceID);
+			UserSession::GetSingleton()->OnGrantResponse(CommonLib::Network::UserResult::ServerError, 0, "not connected to the server");
+		}
+		return sent;
+	}
+}
+#endif
 
 #pragma pop_macro("SendMessage")

@@ -9,6 +9,13 @@ namespace ServerN
 {
 	class Settings : public CommonLib::ISettings
 	{
+		uint16_t _port = 30000;
+		TrustLevel _trustLevel = TrustLevel::Unattested;
+		std::filesystem::path _certificatePath = "data";
+
+		void LoadServerSection(const json& j);
+		void SaveServerSection(json& j) const;
+
 	public:
 		void LoadSettings(std::filesystem::path jsonpath);
 		void SaveSettings(std::filesystem::path jsonpath);

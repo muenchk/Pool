@@ -808,7 +808,7 @@ namespace CommonLib
 						size_t offset = 0;
 						Buffer::Write(streamVersion, tbuf, offset);
 						fsave.write((char*)tbuf, 4);
-						delete tbuf;
+						delete[] tbuf;
 					}
 
 					// handle encryption
@@ -840,9 +840,9 @@ namespace CommonLib
 					}
 
 					// finish save file
+					save.flush();
 					sbuf->flush();
 					delete sbuf;
-					save.flush();
 					fsave.flush();
 					fsave.close();
 					// the file was successfully written, so now clean up and prepare for continuation
@@ -886,6 +886,7 @@ namespace CommonLib
 	void Data::Run()
 	{
 		_taskController->Start(_settings);
+		_executionHandler->Init(_settings, _taskController, shared_from_this());
 		_executionHandler->StartHandler();
 	}
 

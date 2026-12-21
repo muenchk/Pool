@@ -9,6 +9,7 @@
 #include <openssl/rand.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
+#include <sstream>
 #include <atomic>
 #include <exception>
 
@@ -665,9 +666,25 @@ namespace CommonLib
 			return true;
 		}
 
-		std::string CertificateManager::createEnrollmentToken(const std::string& clientName)
+		namespace
+		{
+			// token file line: "<token> <clientName> [<role>]"; a missing role means "agent" (strictest)
+			bool parseTokenLine(const std::string& line, std::string& token, EnrollmentInfo& info)
+			{
+				std::istringstream ls(line);
+				if (!(ls >> token >> info.name))
+					return false;
+				if (!(ls >> info.role))
+					info.role = kRoleAgent;
+				return true;
+			}
+		}
+
+		std::string CertificateManager::createEnrollmentToken(const std::string& clientName, const std::string& role)
 		{
 			validateName(clientName);
+			if (role != kRoleAgent && role != kRoleClient)
+				throw std::runtime_error("enrollment role must be 'agent' or 'client'");
 			unsigned char raw[16];
 			if (RAND_bytes(raw, sizeof raw) != 1)
 				fail("RAND_bytes");
@@ -679,30 +696,30 @@ namespace CommonLib
 			}
 			std::lock_guard<std::mutex> lock(mu_);
 			std::string cur = std::filesystem::exists(tokensPath()) ? readFile(tokensPath()) : "";
-			writeFile(tokensPath(), cur + token + " " + clientName + "\n", 0600);
+			writeFile(tokensPath(), cur + token + " " + clientName + " " + role + "\n", 0600);
 			return token;
 		}
 
-		std::optional<std::string> CertificateManager::peekEnrollmentToken(const std::string& token) const
+		std::optional<EnrollmentInfo> CertificateManager::peekEnrollment(const std::string& token) const
 		{
 			std::lock_guard<std::mutex> lock(mu_);
 			if (!std::filesystem::exists(tokensPath()))
 				return std::nullopt;
 			std::istringstream in(readFile(tokensPath()));
 			std::string line;
-			std::optional<std::string> name;
+			std::optional<EnrollmentInfo> found;
 			while (std::getline(in, line)) {  // no early exit: constant work per token
-				size_t sp = line.find(' ');
-				if (sp == std::string::npos)
+				std::string t;
+				EnrollmentInfo info;
+				if (!parseTokenLine(line, t, info))
 					continue;
-				std::string t = line.substr(0, sp);
-				if (!name && t.size() == token.size() && CRYPTO_memcmp(t.data(), token.data(), t.size()) == 0)
-					name = line.substr(sp + 1);
+				if (!found && t.size() == token.size() && CRYPTO_memcmp(t.data(), token.data(), t.size()) == 0)
+					found = info;
 			}
-			return name;
+			return found;
 		}
 
-		std::optional<std::string> CertificateManager::consumeEnrollmentToken(const std::string& token)
+		std::optional<EnrollmentInfo> CertificateManager::consumeEnrollment(const std::string& token)
 		{
 			std::lock_guard<std::mutex> lock(mu_);
 			if (!std::filesystem::exists(tokensPath()))
@@ -710,22 +727,36 @@ namespace CommonLib
 
 			std::istringstream in(readFile(tokensPath()));
 			std::string line, remaining;
-			std::optional<std::string> name;
+			std::optional<EnrollmentInfo> found;
 			while (std::getline(in, line)) {
-				size_t sp = line.find(' ');
-				if (sp == std::string::npos)
+				std::string t;
+				EnrollmentInfo info;
+				if (!parseTokenLine(line, t, info))
 					continue;
-				std::string t = line.substr(0, sp);
-				if (!name && t.size() == token.size() &&
+				if (!found && t.size() == token.size() &&
 					CRYPTO_memcmp(t.data(), token.data(), t.size()) == 0) {
-					name = line.substr(sp + 1);  // matched: drop the line = burn the token
+					found = info;  // matched: drop the line = burn the token
 					continue;
 				}
 				remaining += line + "\n";
 			}
-			if (name)
+			if (found)
 				writeFile(tokensPath(), remaining, 0600);
-			return name;
+			return found;
+		}
+
+		std::optional<std::string> CertificateManager::peekEnrollmentToken(const std::string& token) const
+		{
+			if (auto info = peekEnrollment(token))
+				return info->name;
+			return std::nullopt;
+		}
+
+		std::optional<std::string> CertificateManager::consumeEnrollmentToken(const std::string& token)
+		{
+			if (auto info = consumeEnrollment(token))
+				return info->name;
+			return std::nullopt;
 		}
 
 		std::string CertificateManager::signCsr(const std::string& csrPem, const std::string& clientName)

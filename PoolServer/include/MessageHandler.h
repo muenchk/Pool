@@ -19,6 +19,9 @@ namespace ServerN
 		struct Message
 		{
 			uint64_t clientFormID = 0;
+			// the connection the message arrived on, and whether that is a UI client (user) rather than an agent (Computer)
+			uint64_t connectionID = 0;
+			bool fromUserClient = false;
 			unsigned char* data = nullptr;
 			size_t size = 0;
 		};
@@ -48,6 +51,11 @@ namespace ServerN
 		virtual void ReceivedMessage(uint64_t clientID, unsigned char* data, size_t size);
 
 		virtual bool SendMessage(FormID clientFormID, unsigned char* data, size_t size);
+
+		// Sends to a connection id (UI clients have no Computer form, so they are addressed by connection)
+		bool SendToConnection(uint64_t connectionID, unsigned char* data, size_t size);
+		// whether the connection comes from the machine the server runs on (false if the connection is gone)
+		bool IsLocalConnection(uint64_t connectionID);
 
 		static MessageHandler* GetSingleton();
 

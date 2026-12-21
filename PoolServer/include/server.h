@@ -29,14 +29,19 @@ using PqKey = CommonLib::Network::PqKey;
 class Client
 {
 public:
-	Client(std::shared_ptr<Channel> channel, uint64_t id, std::string fingerprint, std::string name, std::string address, TrustLevel trust) : channel_(std::move(channel)), id_(std::move(id)), fingerprint_(std::move(fingerprint)), name_(std::move(name)),
-																													address_(std::move(address)), trust_(trust) {}
+	Client(std::shared_ptr<Channel> channel, uint64_t id, std::string fingerprint, std::string name, std::string address, TrustLevel trust, std::string role = CommonLib::Network::kRoleAgent, bool local = false) : channel_(std::move(channel)), id_(std::move(id)), fingerprint_(std::move(fingerprint)), name_(std::move(name)),
+																													address_(std::move(address)), trust_(trust), role_(std::move(role)), local_(local) {}
 
 	const uint64_t& id() const { return id_; }            // SHA-256 fingerprint of its certificate
 	const std::string& fingerprint() { return fingerprint_; }
 	const std::string& name() const { return name_; }        // CN, assigned by the server at enrollment
 	const std::string& address() const { return address_; }  // ip:port (informational only)
 	TrustLevel trust() const { return trust_; }              // how well its device key was verified at enrollment
+	// "agent" (headless machine, executes signed tasks) or "client" (UI application, a user logs in). Decided by the enrollment token.
+	const std::string& role() const { return role_; }
+	bool isAgent() const { return role_ == CommonLib::Network::kRoleAgent; }
+	// The connection comes from the machine the server itself runs on.
+	bool isLocal() const { return local_; }
 
 	void send(unsigned char* buffer, size_t size) { channel_->send(buffer, size); }  // thread-safe, queued
 	void disconnect() { channel_->close(); }                                // thread-safe
@@ -48,6 +53,8 @@ private:
 	uint64_t id_;
 	std::string fingerprint_, name_, address_;
 	TrustLevel trust_;
+	std::string role_;
+	bool local_ = false;
 };
 
 class Server

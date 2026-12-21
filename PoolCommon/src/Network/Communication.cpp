@@ -1,4 +1,5 @@
 #include "CommonLib/Network/Communication.h"
+#include "CommonLib/Network/UserMessages.h"
 #include "CommonLib/Data.h"
 #include "CommonLib/Utility.h"
 
@@ -22,6 +23,14 @@ namespace CommonLib
 			// Server
 			RegisterFunction(Functions::Server::ClientInfoPost);
 			RegisterFunction(Functions::Server::ClientStatsPost);
+
+			// User management (UI client -> server and back)
+			RegisterFunction(Functions::Client::LoginRequest);
+			RegisterFunction(Functions::Client::CreateUserRequest);
+			RegisterFunction(Functions::Client::GrantPermissionsRequest);
+			RegisterFunction(Functions::Server::LoginResponse);
+			RegisterFunction(Functions::Server::CreateUserResponse);
+			RegisterFunction(Functions::Server::GrantPermissionsResponse);
 		}
 
 
@@ -216,7 +225,7 @@ namespace CommonLib
 				}
 				_correspondenceMap.insert_or_assign(id, corr);
 			}
-			return 0;
+			return id;
 		}
 		ICommunication::ICorrespondence* ICommunication::ClientCommInfo::GetCorrespondence(uint64_t id)
 		{
@@ -234,6 +243,25 @@ namespace CommonLib
 				delete itr->second;
 				_correspondenceMap.erase(itr);
 			}
+		}
+		ICommunication::ICorrespondence* ICommunication::ClientCommInfo::TakeCorrespondence(uint64_t id, const std::function<bool(ICorrespondence*)>& accept)
+		{
+			Spinlock guard(_correspondenceMapLock);
+			auto itr = _correspondenceMap.find(id);
+			if (itr == _correspondenceMap.end())
+				return nullptr;
+			if (accept && !accept(itr->second))
+				return nullptr;
+			ICorrespondence* corr = itr->second;
+			_correspondenceMap.erase(itr);
+			return corr;
+		}
+		void ICommunication::ClientCommInfo::Clear()
+		{
+			Spinlock guard(_correspondenceMapLock);
+			for (auto& [id, corr] : _correspondenceMap)
+				delete corr;
+			_correspondenceMap.clear();
 		}
 	}
 }

@@ -73,6 +73,20 @@ namespace CommonLib
 
 			bool __copied = false;
 
+			void TakeFrom(ArrayBuffer& o) noexcept
+			{
+				_buffer = o._buffer;
+				_size = o._size;
+				_offset = o._offset;
+				_baseOffset = o._baseOffset;
+				__copied = o.__copied;
+				o._buffer = nullptr;
+				o._size = 0;
+				o._offset = 0;
+				o._baseOffset = 0;
+				o.__copied = true;
+			}
+
 		private:
 			bool WriteIntern(const unsigned char* value, int64_t count)
 			{
@@ -126,12 +140,30 @@ namespace CommonLib
 				_buffer = new unsigned char[length];
 			}
 
+			ArrayBuffer(const ArrayBuffer&) = delete;
+			ArrayBuffer& operator=(const ArrayBuffer&) = delete;
+
+			ArrayBuffer(ArrayBuffer&& o) noexcept
+			{
+				TakeFrom(o);
+			}
+
+			ArrayBuffer& operator=(ArrayBuffer&& o) noexcept
+			{
+				if (this != &o) {
+					if (!__copied)
+						delete[] _buffer;
+					TakeFrom(o);
+				}
+				return *this;
+			}
+
 			~ArrayBuffer()
 			{
 				if (__copied)
 					return;
 				else
-					delete _buffer;
+					delete[] _buffer;
 			}
 
 			int64_t Size()

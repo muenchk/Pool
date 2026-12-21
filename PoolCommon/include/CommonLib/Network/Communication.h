@@ -43,6 +43,19 @@ namespace CommonLib
 				/// called when client wants to update the content of a specific form
 				/// </summary>
 				UpdateForm,
+
+				/// <summary>
+				/// UI client logs in as a user
+				/// </summary>
+				Login,
+				/// <summary>
+				/// UI client asks for a new user account to be created
+				/// </summary>
+				CreateUser,
+				/// <summary>
+				/// UI client asks for permissions to be granted to a user
+				/// </summary>
+				GrantPermissions,
 			};
 		};
 
@@ -96,6 +109,8 @@ namespace CommonLib
 			{
 				MessageType messageType = MessageType::Request;
 				uint64_t correspondenceID = 0;
+
+				virtual ~IMessage() = default;
 
 				virtual uint64_t FunctionType() = 0;
 				virtual size_t GetDataSize();
@@ -288,6 +303,7 @@ namespace CommonLib
 
 			struct ICorrespondence
 			{
+				virtual ~ICorrespondence() = default;
 				virtual CorrespondenceType GetType() = 0;
 			};
 			struct Correspondence : public ICorrespondence
@@ -322,6 +338,18 @@ namespace CommonLib
 				ICorrespondence* GetCorrespondence(uint64_t id);
 
 				void DeleteCorrespondence(uint64_t id);
+
+				/// <summary>
+				/// Atomically removes and returns the correspondence with this id, but only if [accept] (when given) agrees.
+				/// The caller owns the result. Because the entry is gone afterwards, a response can be used only once:
+				/// replaying it finds nothing. Returns null for unknown ids or when [accept] refuses (entry stays).
+				/// </summary>
+				ICorrespondence* TakeCorrespondence(uint64_t id, const std::function<bool(ICorrespondence*)>& accept = {});
+
+				/// <summary>
+				/// Drops all open correspondences (e.g. when the connection ended: answers can no longer belong to them)
+				/// </summary>
+				void Clear();
 			};
 		};
 	}

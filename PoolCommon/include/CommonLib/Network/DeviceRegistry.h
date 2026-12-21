@@ -16,6 +16,7 @@
 //      TrustLevel::TpmAttested, otherwise TpmUnverifiedEk.
 // ---------------------------------------------------------------------------------------------
 #include "CommonLib/Network/DeviceKey.h"
+#include "CommonLib/Network/CertificateManager.h"
 
 #include <filesystem>
 #include <mutex>
@@ -35,6 +36,7 @@ namespace CommonLib
 			std::string spkiDer;    // device public key (ECDSA P-256)
 			std::string pqSpkiDer;  // post-quantum device public key (ML-DSA-65)
 			std::string ekId;     // SHA-256 of the EK public area (TPM only), for duplicate-TPM detection
+			std::string role = kRoleAgent;  // kRoleAgent | kRoleClient: set from the enrollment token
 		};
 
 		class DeviceRegistry
@@ -46,6 +48,7 @@ namespace CommonLib
 				DeviceKeyKind kind = DeviceKeyKind::Software;
 				TrustLevel trust = TrustLevel::Unattested;
 				std::string spkiDer, pqSpkiDer, ekId;
+				std::string role = kRoleAgent;  // from the enrollment token, set by the server before store()
 				// TPM only:
 				std::string credential, nonce, devicePublic, akSpki;
 				uint16_t akSchemeHash = 0;  // hash of the AK's fixed signing scheme (0 = none declared)

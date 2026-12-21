@@ -12,6 +12,7 @@
 
 #ifdef POOL_CLIENT
 #	include "UI/UIMain.h"
+#	include "UserSession.h"
 #endif
 
 #if defined(unix) || defined(__unix__) || defined(__unix)
@@ -74,8 +75,10 @@ namespace
 			// 2. Own keypair for TLS (generated locally; the private key never leaves this machine).
 			certs.ensureClientKey();
 
-			// 2b. Device key: what actually ties this identity to THIS machine. A TPM-resident,
-			//     non-exportable key where available (FLEET_DEVICEKEY=auto|tpm|software, default auto).
+			// 2b. Device key: what actually ties this identity to THIS machine.
+#ifdef POOL_AGENT
+			//     An agent should use a TPM-resident, non-exportable key where available
+			//     (FLEET_DEVICEKEY=auto|tpm|software, default auto); the server may require it.
 			DeviceKeyPolicy policy = DeviceKeyPolicy::Auto;
 			if (const char* p = std::getenv("FLEET_DEVICEKEY")) {
 				const std::string v = p;
@@ -84,6 +87,11 @@ namespace
 				else if (v == "software")
 					policy = DeviceKeyPolicy::SoftwareOnly;
 			}
+#else
+			//     The UI client may run on any machine: a plain software key, no TPM and no attestation needed.
+			//     (The server does not require TPM trust from enrollments made with a "client" token.)
+			const DeviceKeyPolicy policy = DeviceKeyPolicy::SoftwareOnly;
+#endif
 			DeviceKeyManager devkey(certDir, policy);
 			devkey.ensure();
 
@@ -104,8 +112,14 @@ namespace
 				loginfo("[{}] enrollment successful, certificate stored", Settings::GetApplicationName());
 			}
 
-			// 4. Application traffic: say hello on every (re)connect.
+			// 4. Application traffic: the agent says hello on every (re)connect.
+#ifdef POOL_AGENT
 			conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
+#else
+			// The server remembers a login per connection: a new connection starts logged out.
+			conn->onConnect([] { Communication::GetSingleton()->ResetCorrespondences(); UserSession::GetSingleton()->Reset(); });
+			conn->onDisconnect([] { Communication::GetSingleton()->ResetCorrespondences(); UserSession::GetSingleton()->Reset("disconnected from the server"); });
+#endif
 
 			// The agent additionally reports its status periodically. The UI client has no machine status to report.
 #ifdef POOL_AGENT

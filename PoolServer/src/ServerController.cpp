@@ -4,17 +4,24 @@
 #include <cstdlib>
 
 #include "CommonLib/Network/FileUtil.h"
+#include "MessageHandler.h"
 
 namespace ServerN
 {
 	void ServerController::OnDisconnect(std::shared_ptr<Client> client)
 	{
-		loginfo("[server] '{}' disconnected", client->name());
+		loginfo("[server] '{}' ({}) disconnected", client->name(), client->role());
+		MessageHandler::GetSingleton()->UnregisterClient(client->id());
 	}
 	void ServerController::OnConnect(std::shared_ptr<Client> client)
 	{
-		loginfo("{}", "[server] '" + client->name() + "' connected from " + client->address() + " (id " +
+		loginfo("{}", "[server] " + client->role() + " '" + client->name() + "' connected from " + client->address() + (client->isLocal() ? " (local)" : "") + " (id " +
 						  std::to_string(client->id()) + "..., device key: " + CommonLib::Network::toString(client->trust()) + ")");
+		// Make the connection known to the message handler: agents become Computers, UI clients stay users.
+		MessageHandler::GetSingleton()->RegisterClient(client, client->id());
+
+		if (!client->isAgent())
+			return;  // UI clients never get tasks
 		// Example: tasks are signed per agent, expire, and cannot be replayed or redirected.
 		// Gate sensitive tasks on client->trust() if some agents have weaker device keys.
 		if (_server) {

@@ -5,6 +5,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/Definitions.h"
 	"${SOURCE_DIR}/../include/Messagehandler.h"
 	"${SOURCE_DIR}/../include/ServerController.h"
+	"${SOURCE_DIR}/../include/UserManager.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
 	"${SOURCE_DIR}/../include/ObjectRegistry.h"
@@ -15,6 +16,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
 	"${SOURCE_DIR}/ServerController.cpp"
+	"${SOURCE_DIR}/UserManager.cpp"
 	"${SOURCE_DIR}/Settings.cpp"
 	"${SOURCE_DIR}/Objects/User.cpp"
 )
@@ -25,6 +27,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/Definitions.h"
 	"${SOURCE_DIR}/../include/Messagehandler.h"
 	"${SOURCE_DIR}/../include/ServerController.h"
+	"${SOURCE_DIR}/../include/UserManager.h"
 	"${SOURCE_DIR}/../include/Settings.h"
 	"${SOURCE_DIR}/../include/Objects/User.h"
 	"${SOURCE_DIR}/../include/ObjectRegistry.h"
@@ -35,6 +38,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/ObjectRegistry.cpp"
 	"${SOURCE_DIR}/server.cpp"
 	"${SOURCE_DIR}/ServerController.cpp"
+	"${SOURCE_DIR}/UserManager.cpp"
 	"${SOURCE_DIR}/Settings.cpp"
 	"${SOURCE_DIR}/Objects/User.cpp"
 )

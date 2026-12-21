@@ -19,6 +19,14 @@ namespace CommonLib
 	{
 		return obj.contains(key) && obj[key].is_number_integer() ? obj[key].get<int>() : def;
 	}
+	uint32_t Json::GetUInt(const char* key, const json& obj, uint32_t def)
+	{
+		return obj.contains(key) && obj[key].is_number_unsigned() ? obj[key].get<uint32_t>() : def;
+	}
+	uint32_t Json::GetUInt(std::string key, const json& obj, uint32_t def)
+	{
+		return obj.contains(key) && obj[key].is_number_unsigned() ? obj[key].get<uint32_t>() : def;
+	}
 	json::array_t Json::GetArray(const char* key, const json& obj)
 	{
 		return obj.contains(key) && obj[key].is_array() ? obj[key].get<json::array_t>() : json::array_t{};
@@ -26,6 +34,14 @@ namespace CommonLib
 	json::array_t Json::GetArray(std::string key, const json& obj)
 	{
 		return obj.contains(key) && obj[key].is_array() ? obj[key].get<json::array_t>() : json::array_t{};
+	}
+	int64_t Json::GetLong(const char* key, const json& obj, int64_t def)
+	{
+		return obj.contains(key) && obj[key].is_number_integer() ? obj[key].get<int64_t>() : def;
+	}
+	int64_t Json::GetLong(std::string key, const json& obj, int64_t def)
+	{
+		return obj.contains(key) && obj[key].is_number_integer() ? obj[key].get<int64_t>() : def;
 	}
 	bool Json::GetBool(const char* key, const json& obj, bool def)
 	{
@@ -42,6 +58,36 @@ namespace CommonLib
 	float Json::GetFloat(std::string key, const json& obj, float def)
 	{
 		return obj.contains(key) && obj[key].is_number_float() ? obj[key].get<float>() : def;
+	}
+
+	std::chrono::seconds Json::GetSeconds(const char* key, const json& obj, std::chrono::seconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::seconds(obj[key].get<long long>()) : def;
+	}
+
+	std::chrono::seconds Json::GetSeconds(std::string key, const json& obj, std::chrono::seconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::seconds(obj[key].get<long long>()) : def;
+	}
+
+	std::chrono::microseconds Json::GetMicroSeconds(const char* key, const json& obj, std::chrono::microseconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::microseconds(obj[key].get<long long>()) : def;
+	}
+
+	std::chrono::microseconds Json::GetMicroSeconds(std::string key, const json& obj, std::chrono::microseconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::microseconds(obj[key].get<long long>()) : def;
+	}
+
+	std::chrono::nanoseconds Json::GetNanoSeconds(const char* key, const json& obj, std::chrono::nanoseconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::nanoseconds(obj[key].get<long long>()) : def;
+	}
+
+	std::chrono::nanoseconds Json::GetNanoSeconds(std::string key, const json& obj, std::chrono::nanoseconds def)
+	{
+		return obj.contains(key) && obj[key].is_number() ? std::chrono::nanoseconds(obj[key].get<long long>()) : def;
 	}
 
 	int Json::GetInt_Rand_MinMax(std::string key, const json& obj, int min, int max)

@@ -118,6 +118,9 @@ void Server::revoke(const std::string& fingerprintOrName, const std::string& rea
 
 bool Server::sendTask(const std::shared_ptr<Client>& client, const unsigned char* payload, size_t size, std::chrono::seconds ttl)
 {
+	// Tasks are for agents only: a UI client never executes anything.
+	if (!client->isAgent())
+		return false;
 	if (!signer_)
 		return false;
 	auto str = signer_->sign(client->name(), payload, size, ttl);
@@ -189,6 +192,16 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 	auto ep = socket.remote_endpoint(ec);
 	const std::string addr = ec ? "?" : ep.address().to_string() + ":" + std::to_string(ep.port());
 
+	// "Same physical machine" = loopback, or the peer address is the very address it reached us on.
+	// (A TCP peer cannot fake this.) Used for the default Administrator, which may only log in locally.
+	bool isLocal = false;
+	{
+		error_code lec;
+		const auto lep = socket.local_endpoint(lec);
+		if (!ec && !lec)
+			isLocal = ep.address().is_loopback() || ep.address() == lep.address();
+	}
+
 	auto ch = std::make_shared<Channel>(std::move(socket), *ctx_, kIdleTimeout, std::chrono::seconds(0), ServerN::MessageHandler::GetSingleton());
 	ch->keepAlive(ctx_);
 	std::shared_ptr<Client> client;
@@ -231,7 +244,8 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 			ch->close();
 			co_return;
 		}
-		if (rank(rec->trust) < rank(minTrust_)) {
+		// Agents must meet the minimum device-key trust (TPM). UI clients may run on any machine.
+		if (rec->role == kRoleAgent && rank(rec->trust) < rank(minTrust_)) {
 			loginfo("[server] {}: '{}' device trust '{}' is below the required minimum - refused", addr, name, std::string(toString(rec->trust)));
 			ch->close();
 			co_return;
@@ -239,7 +253,8 @@ asio::awaitable<void> Server::handleConnection(tcp::socket socket)
 
 		Deadline deadline(ch->executor(), kAuthTimeout, [ch] { ch->close(); });
 		co_await authenticateDevice(*ch, *rec, id, peer.get());
-		client = std::make_shared<Client>(ch, clientID, id, name, addr, rec->trust);
+		client = std::make_shared<Client>(ch, clientID, id, name, addr, rec->trust, rec->role, isLocal);
+		ch->SetClientID(clientID);  // tells the message handler which connection a message came from
 	} catch (const std::exception& e) {
 		loginfo("[server] {}: connection rejected: {}", addr, std::string(e.what()));
 		ch->close();
@@ -358,13 +373,13 @@ asio::awaitable<void> Server::handleEnrollment(Channel& ch, const std::string& a
 
 		// Validate the token first (without burning it): only a token holder reaches the
 		// expensive cryptography, and a failed attestation does not waste the token.
-		auto name = certs_.peekEnrollmentToken(token);
-		if (!name)
+		auto info = certs_.peekEnrollment(token);
+		if (!info)
 			throw std::runtime_error("invalid or already used token");
 
 		std::string challenge;
 		auto pending = devices_.begin(kind, devicePub, pqPub, evidence, challenge);
-		if (rank(pending.trust) < rank(minTrust_))
+		if (info->role == kRoleAgent && rank(pending.trust) < rank(minTrust_))
 			throw std::runtime_error(std::string("device key trust '") + toString(pending.trust) + "' below the required minimum");
 
 		auto outMes = WireWriter().blob("CHAL").blob(challenge).take();
@@ -380,14 +395,15 @@ asio::awaitable<void> Server::handleEnrollment(Channel& ch, const std::string& a
 		devices_.finish(pending, response);
 
 		// Burn the token now. If another connection used it meanwhile, this one loses.
-		auto burned = certs_.consumeEnrollmentToken(token);
-		if (!burned || *burned != *name)
+		auto burned = certs_.consumeEnrollment(token);
+		if (!burned || burned->name != info->name || burned->role != info->role)
 			throw std::runtime_error("invalid or already used token");
 
-		const std::string certPem = certs_.signCsr(csr, *name);
-		devices_.store(*name, pending);
+		const std::string certPem = certs_.signCsr(csr, info->name);
+		pending.role = info->role;
+		devices_.store(info->name, pending);
 		reply = WireWriter().blob("OK").blob(certPem).take();
-		loginfo("[server] {}: enrolled new client '{}' (device key: {})", addr, *name, std::string(toString(pending.trust)));
+		loginfo("[server] {}: enrolled new {} '{}' (device key: {})", addr, info->role, info->name, std::string(toString(pending.trust)));
 	} catch (const std::exception& e) {
 		loginfo("[server] {}: enrollment refused: {}", addr, std::string(e.what()));
 		reply = WireWriter().blob("ERR").take();  // don't leak details to unauthenticated peers

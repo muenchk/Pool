@@ -1,5 +1,7 @@
 #include "Communication.h"
 #include "MessageHandler.h"
+#include "CommonLib/Network/UserMessages.h"
+#include <openssl/crypto.h>
 
 #pragma push_macro("SendMessage")
 #undef SendMessage
@@ -119,6 +121,7 @@ namespace ServerN
 		if (!error)
 		{
 			SendMessage(client, message);
+			return true;
 		} else {
 			delete corr;
 			return false;
@@ -260,6 +263,104 @@ namespace ServerN
 		} else {
 			logwarn("Received RequestClientStats message of wrong underlying message type");
 		}
+	}
+}
+
+// ======================================================================================
+//  UI clients: login and user management
+// ======================================================================================
+#include "UserManager.h"
+
+namespace ServerN
+{
+	namespace
+	{
+		template <class Response>
+		void Fill(Response& response, const UserManager::Result& r, uint64_t correspondenceID)
+		{
+			response.correspondenceID = correspondenceID;
+			response.result = r.result;
+			response.permissions = r.permissions;
+			response.message = r.message.empty() ? std::string(toString(r.result)) : r.message;
+		}
+
+		// Passwords must not linger in freed memory.
+		void Wipe(std::string& s)
+		{
+			OPENSSL_cleanse(s.data(), s.size());
+			s.clear();
+		}
+	}
+
+	void Communication::SendToConnection(uint64_t connectionID, IMessage& message)
+	{
+		Buffer::ArrayBuffer buffer(message.GetDataSize());
+		if (!message.WriteData(buffer))
+			return;
+		auto [buf, size] = buffer.GetBuffer();
+		MessageHandler::GetSingleton()->SendToConnection(connectionID, buf, size);
+	}
+
+	void Communication::HandleUserMessage(uint64_t connectionID, IMessage* message)
+	{
+		if (message->messageType != MessageType::Request) {
+			logwarn("UI client sent a non-request message (function {})", message->FunctionType());
+			return;
+		}
+		switch (message->FunctionType()) {
+		case ServerFunctions::Login:
+			Handler_Login(connectionID, message);
+			break;
+		case ServerFunctions::CreateUser:
+			Handler_CreateUser(connectionID, message);
+			break;
+		case ServerFunctions::GrantPermissions:
+			Handler_GrantPermissions(connectionID, message);
+			break;
+		default:
+			// UI clients are not machines: they may not post agent data or request anything else.
+			logwarn("UI client sent unsupported function {}", message->FunctionType());
+			break;
+		}
+	}
+
+	void Communication::Handler_Login(uint64_t connectionID, IMessage* message)
+	{
+		auto mes = dynamic_cast<Functions::Client::LoginRequest*>(message);
+		if (!mes)
+			return;
+		const bool isLocal = MessageHandler::GetSingleton()->IsLocalConnection(connectionID);
+		auto result = UserManager::GetSingleton()->Login(connectionID, isLocal, mes->username, mes->password);
+		Wipe(mes->password);
+
+		Functions::Server::LoginResponse response;
+		Fill(response, result, mes->correspondenceID);
+		SendToConnection(connectionID, response);
+	}
+
+	void Communication::Handler_CreateUser(uint64_t connectionID, IMessage* message)
+	{
+		auto mes = dynamic_cast<Functions::Client::CreateUserRequest*>(message);
+		if (!mes)
+			return;
+		auto result = UserManager::GetSingleton()->CreateUser(connectionID, mes->username, mes->fullname, mes->password, mes->permissions);
+		Wipe(mes->password);
+
+		Functions::Server::CreateUserResponse response;
+		Fill(response, result, mes->correspondenceID);
+		SendToConnection(connectionID, response);
+	}
+
+	void Communication::Handler_GrantPermissions(uint64_t connectionID, IMessage* message)
+	{
+		auto mes = dynamic_cast<Functions::Client::GrantPermissionsRequest*>(message);
+		if (!mes)
+			return;
+		auto result = UserManager::GetSingleton()->GrantPermissions(connectionID, mes->username, mes->permissions);
+
+		Functions::Server::GrantPermissionsResponse response;
+		Fill(response, result, mes->correspondenceID);
+		SendToConnection(connectionID, response);
 	}
 }
 

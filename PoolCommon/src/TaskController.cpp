@@ -94,7 +94,7 @@ void TaskController::AddTask(std::shared_ptr<Functions::BaseFunction> a_task)
 	void TaskController::Start(std::shared_ptr<ISettings> settings, int32_t numLightThreads, int32_t numMediumThreads, int32_t numHeavyThreads, int32_t numAllThreads)
 	{
 		_settings = settings;
-		if (numHeavyThreads == 0)
+		if (numHeavyThreads == 0 && numAllThreads == 0)
 			throw std::runtime_error("Cannot start a TaskController with 0 heavy threads.");
 		_numLightThreads = numLightThreads;
 		_numMediumThreads = numMediumThreads;

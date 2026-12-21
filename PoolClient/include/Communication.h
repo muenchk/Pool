@@ -17,6 +17,21 @@ namespace ClientN
 
 		bool Send(IMessage& message);
 
+#ifdef POOL_CLIENT
+		// A user management request that is waiting for its answer (see ICommunication::ClientCommInfo).
+		struct UserCorrespondence : public ICorrespondence
+		{
+			CorrespondenceType GetType() override { return CorrespondenceType::None; }
+			uint64_t function = 0;
+			std::string username;  // login only: who we asked to log in as
+		};
+		// Registers a pending request; the returned id goes into the request's correspondenceID.
+		uint64_t Expect(uint64_t function, const std::string& username = "");
+		// Finds (and consumes) the pending request a response answers. Null, and logged, if there is none or it was
+		// made for a different function: the response is unsolicited or a replay and must be ignored.
+		std::unique_ptr<UserCorrespondence> Answered(IMessage* response);
+#endif
+
 #ifdef POOL_AGENT
 		// ----- requests answered by the agent -----
 		// Information only: safe to answer whether or not the message was signed.
@@ -39,5 +54,16 @@ namespace ClientN
 
 		bool PostClientStats();
 		bool PostClientInfo();
+
+#ifdef POOL_CLIENT
+		// ----- UI client: log in and manage user accounts on the server -----
+		// The server decides what the logged in user may do; the answers arrive in UserSession.
+		// [password] is wiped after sending.
+		bool Login(const std::string& username, std::string& password);
+		bool CreateUser(const std::string& username, const std::string& fullname, std::string& password, uint64_t permissions);
+		bool GrantPermissions(const std::string& username, uint64_t permissions);
+		// Forgets all pending requests (call when the connection changes): no answer can belong to them any more.
+		void ResetCorrespondences() { _info.Clear(); }
+#endif
 	};
 }

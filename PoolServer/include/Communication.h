@@ -56,8 +56,20 @@ namespace ServerN
 		void Handler_ExecuteFunction(FormID clientID, IMessage* message);
 		void Handler_RunProgram(FormID clientID, IMessage* message);
 
+	private:
+		// ------------ UI client (user) requests ------------
+		void SendToConnection(uint64_t connectionID, IMessage& message);
+		void Handler_Login(uint64_t connectionID, IMessage* message);
+		void Handler_CreateUser(uint64_t connectionID, IMessage* message);
+		void Handler_GrantPermissions(uint64_t connectionID, IMessage* message);
+
 	public:
 		static Communication* GetSingleton();
+
+		/// <summary>
+		/// Handles a message from a UI client. Only user management requests are accepted from them.
+		/// </summary>
+		void HandleUserMessage(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);
 
 		void HandleMessage(FormID client, CommonLib::Network::Functions::IMessage* message);
 

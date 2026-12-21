@@ -3,6 +3,7 @@
 .vs
 startenv*
 cmakepreset*.bat
+CLAUDE.md
 
 
 # Prerequisites
