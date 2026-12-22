@@ -1,16 +1,3 @@
-Claude uses extra functions to create pools. make it rework that decision, such that everything goes through the client side Data class. as resolve or create. Form management is completely hidden from the client / agent.
-Permissions, which agent / client has access to a form are resolved entirely server-side. The same goes for updating of forms.
-ObjectRegistry in the server keeps track of which form is currently on which client / agent, it will (in the future) deal with which agent can access / update which form.
-For users you can write that into that class rn.
-Make sure that when a request for a form is made, and the form is initialized from the received buffer, the resolver may request more formids. This should not result in a deadlock but in a nested resolve process.
-to accomplish this you can rewrite the taskcontroller to work on IFunction and on boost::context stacks. The taskcontroller must still be savable (except for the context stacks.
-
-there are only a few forms that CANNOT be replicated onto the client. Those are the forms exclusively known to the server, like User or AdministrativeSchedule.
-
-the client side data. should be able to store local forms in addition to global ones (which are stored while they are in use). Local forms are regularly saved by the client / agent and store either 1. temporary data in case the connection is down (when the connection is back these forms are persisted onto the server), 2. permanent local forms, such as log files, and local system information which may be requested by the server, but does not need to be stored on the server.
-
-organizational units now have one parent, make sure that in your code a ou (pool, computer) only tries to have one parent at a time
-
 What can the agent do?
 	The agent can send status information to the server
 	The agent can send system logs to the server

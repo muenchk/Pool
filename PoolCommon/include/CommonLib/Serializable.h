@@ -655,5 +655,5 @@ namespace CommonLib
 	using unordered_form_map = std::unordered_map<Ref<X>, Y, FormIDHash<X>, FormIDEqual<X>>;
 
 	template <class X, class Y>
-	using form_map = std::map<Ref<X>, Y, FormIDLess<T>>;
+	using form_map = std::map<Ref<X>, Y, FormIDLess<X>>;
 }

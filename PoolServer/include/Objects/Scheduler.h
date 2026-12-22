@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CommonLib/Schedule.h"
-#include "CommonLib/OrganizationalUnit.h"
+#include "CommonLib/Network/OrganizationalUnit.h"
 
 namespace ServerN
 {
@@ -22,7 +22,7 @@ namespace ServerN
 		/// <param name="ou"></param>
 		/// <returns></returns>
 		Ref<Network::Computer> DecideTargetMachineLazy(uint32_t cores, bool gpu, std::chrono::microseconds timeout, Ref<Network::OrganizationalUnit> ou);
-	void ScheduleOnMachine()
+		void ScheduleOnMachine();
 
 	public:
 	};

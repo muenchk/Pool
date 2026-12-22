@@ -3,7 +3,7 @@
 #include "CommonLib/Execution.h"
 #include "CommonLib/Executable.h"
 #include "CommonLib/Network/Computer.h"
-#include "CommonLib/OrganizationalUnit.h"
+#include "CommonLib/Network/OrganizationalUnit.h"
 
 namespace CommonLib
 {

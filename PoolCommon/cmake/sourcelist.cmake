@@ -61,6 +61,7 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Network/DeviceKeyTpmLinux.cpp"
 	"${SOURCE_DIR}/Network/DeviceKeyTpmWindows.cpp"
 	"${SOURCE_DIR}/Network/DeviceRegistry.cpp"
+	"${SOURCE_DIR}/Network/OrganizationalUnit.cpp"
 	"${SOURCE_DIR}/Network/Pool.cpp"
 	"${SOURCE_DIR}/Network/PqSign.cpp"
 	"${SOURCE_DIR}/Network/TaskSigning.cpp"

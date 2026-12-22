@@ -1,4 +1,4 @@
-#include "CommonLin/Network/OrganizationalUnit.h"
+#include "CommonLib/Network/OrganizationalUnit.h"
 
 namespace CommonLib
 {
@@ -24,23 +24,24 @@ namespace CommonLib
 		{
 			_parentOU = ou;
 		}
-		size_t GetDataSize()
+		size_t OrganizationalUnit::GetDataSize()
 		{
 			size_t sz = ISerializable::GetDataSize()  // form stuff
 			            + 4                           // version
 			            + 8                           // _parentOU
 				;
+			return sz;
 		}
-		bool WriteData(Buffer::ArrayBuffer& buffer)
+		bool OrganizationalUnit::WriteData(Buffer::ArrayBuffer& buffer)
 		{
 			SAVE_WRITE_EXPR(ISerializable::WriteData(buffer));
 
 			SAVE_WRITE(buffer, uint32_t, version);
 			SAVE_WRITE(buffer, FormID, _parentOU);
 		}
-		bool ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
+		bool OrganizationalUnit::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 		{
-			ISerializable::ReadData(buffer);
+			ISerializable::ReadData(buffer, resolver);
 
 			uint32_t vers = buffer.Read<uint32_t>();
 
