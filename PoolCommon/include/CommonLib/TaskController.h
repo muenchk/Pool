@@ -12,19 +12,47 @@
 #include <mutex>
 #include <condition_variable>
 #include <chrono>
+#include <atomic>
+#include <memory>
+#include <map>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "CommonLib/Serializable.h"
 #include "CommonLib/Settings.h"
 #include "CommonLib/Function.h"
 #include "CommonLib/Logging.h"
+#include "CommonLib/TaskEvent.h"
 
 
 namespace CommonLib
 {
 
 	class LoadResolver;
+	struct TaskRun;
+	struct StackPool;
 
+	/// <summary>
+	/// A queued task. [run] is empty until a worker starts the task; afterwards it holds the fiber (the task's own stack)
+	/// so a task that suspended itself can continue where it stopped. Only [fn] is ever saved.
+	/// </summary>
+	struct TaskEntry
+	{
+		std::shared_ptr<IFunction> fn;
+		std::shared_ptr<TaskRun> run;
+	};
+
+	/// <summary>
+	/// Executes IFunction tasks on a pool of worker threads. Every task runs on its own boost::context stack (a fiber).
+	/// A task can suspend itself (TaskEvent::Wait, TaskController::YieldTask) without blocking its worker thread, the worker
+	/// then runs other tasks, and the task continues, possibly on another worker, once it is woken up.
+	/// Because of this a task can wait for something that needs further tasks to be run (nested resolves) without
+	/// deadlocking, even on a single thread.
+	/// Saving: the tasks (queued ones and suspended ones) are saved, the stacks are not. A suspended task is saved like
+	/// a task that was never started and begins from the start after loading.
+	/// </summary>
 	class TaskController : public ISerializable
+
 	{
 	public:
 		enum class ThreadStatus
@@ -35,7 +63,7 @@ namespace CommonLib
 		};
 
 	private:
-		const uint32_t version = 0x2;
+		const uint32_t version = 0x3;
 
 		friend class LoadResolver;
 		friend class LoadResolverGrammar;
@@ -89,7 +117,7 @@ namespace CommonLib
 		/// <summary>
 		/// freezes thread execution without terminating threads or discarding tasks
 		/// </summary>
-		bool _freeze = false;
+		std::atomic<bool> _freeze{ false };
 		std::condition_variable _condition;
 		std::condition_variable _condition_light;
 		std::condition_variable _condition_medium;
@@ -100,15 +128,15 @@ namespace CommonLib
 		/// <summary>
 		/// light queue, tasks will be handled before medium and regular tasks if available
 		/// </summary>
-		std::deque<std::shared_ptr<IFunction>> _tasks_light;
+		std::deque<TaskEntry> _tasks_light;
 		/// <summary>
 		/// medium queue, tasks will be handled before regular tasks if available
 		/// </summary>
-		std::deque<std::shared_ptr<IFunction>> _tasks_medium;
+		std::deque<TaskEntry> _tasks_medium;
 		/// <summary>
 		/// regular queue, tasks will be handled first come first serve
 		/// </summary>
-		std::deque<std::shared_ptr<IFunction>> _tasks;
+		std::deque<TaskEntry> _tasks;
 		/// <summary>
 		/// locks access to _tasks
 		/// </summary>
@@ -165,8 +193,87 @@ namespace CommonLib
 		std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
 		uint64_t lasttasks = 0;
 
+		friend class TaskEvent;
+
+		/// <summary>
+		/// stacks of the fibers, recycled
+		/// </summary>
+		std::shared_ptr<StackPool> _stacks;
+		/// <summary>
+		/// tasks that suspended themselves and wait for an event. They own the fibers.
+		/// </summary>
+		std::unordered_map<TaskRun*, std::shared_ptr<TaskRun>> _parked;
+		std::mutex _parkLock;
+		/// <summary>
+		/// tasks that stopped at a checkpoint because of a freeze request. They continue on Thaw().
+		/// </summary>
+		std::vector<std::shared_ptr<TaskRun>> _frozen;
+		/// <summary>
+		/// puts the tasks that stopped at a checkpoint back into the queues, if the controller is not frozen anymore
+		/// </summary>
+		void ReleaseFrozen();
+
+		/// <summary>
+		/// deadlines of parked tasks
+		/// </summary>
+		std::multimap<std::chrono::steady_clock::time_point, std::weak_ptr<TaskEvent>> _timers;
+		std::mutex _timerLock;
+		std::condition_variable _timerCond;
+		std::thread _timerThread;
+		bool _timerStop = false;
+		void TimerLoop();
+		void AddTimer(std::chrono::steady_clock::time_point deadline, std::shared_ptr<TaskEvent> event);
+		void StopTimer();
+
+		/// <summary>
+		/// puts the entry into the queue of its function type
+		/// </summary>
+		void Enqueue(TaskEntry entry, bool front);
+		/// <summary>
+		/// runs (or continues) the entry on the calling worker until it finishes or suspends itself
+		/// </summary>
+		void Execute(TaskEntry entry, int32_t worker);
+		/// <summary>
+		/// worker side of a suspension: the task of [run] waits on [event]
+		/// </summary>
+		void Park(std::shared_ptr<TaskRun> run);
+		/// <summary>
+		/// continues the parked task [run] (called when its event is set or timed out)
+		/// </summary>
+		void Resume(TaskRun* run);
+		/// <summary>
+		/// destroys all parked tasks (their stacks are unwound)
+		/// </summary>
+		void DropParked();
+		void DisposeEntry(TaskEntry& entry);
+		/// <summary>
+		/// all tasks that can be saved: queued and parked ones, sorted by function type
+		/// </summary>
+		void CollectTasks(std::vector<std::shared_ptr<IFunction>>& heavy, std::vector<std::shared_ptr<IFunction>>& medium, std::vector<std::shared_ptr<IFunction>>& light);
+
 	public:
+		/// <summary>
+		/// Whether the calling code runs inside a task of a TaskController (on a fiber)
+		/// </summary>
+		static bool InTask();
+		/// <summary>
+		/// The controller that runs the calling task, nullptr outside of a task
+		/// </summary>
+		static TaskController* CurrentController();
+		/// <summary>
+		/// Lets other queued tasks run first: the calling task suspends and goes to the end of its queue.
+		/// Outside of a task this does nothing.
+		/// </summary>
+		static void YieldTask();
+		/// <summary>
+		/// Safe point for long running tasks. If a freeze has been requested the calling task stops here (its worker thread
+		/// is free for the freeze to complete) and continues after Thaw(). Call it between steps, where the task, including
+		/// the state value of the IFunction, is consistent: this is where a save sees the task. Outside of a task this does nothing.
+		/// </summary>
+		static void Checkpoint();
+
 		static const uint32_t kFormType = FormType::TaskController;
+
 
 		/// <summary>
 		/// Returns a singleton for the TaskController class
@@ -182,75 +289,7 @@ namespace CommonLib
 		void AddTask(std::shared_ptr<T> a_task, bool bypass = false)
 		{
 			if (a_task) {
-				if (_controlEnableFine) {
-					FunctionType type = a_task->GetFunctionType();
-					switch (type) {
-					case FunctionType::Light:
-						if (_controlEnableLight) {
-							std::unique_lock<std::mutex> guard(_lockLight);
-							if (!bypass) [[likely]]
-								_tasks_light.push_back(a_task);
-							else
-								_tasks_light.push_front(a_task);
-							_condition_light.notify_one();
-							break;
-						}
-					case FunctionType::Medium:
-						if (_controlEnableMedium) {
-							std::unique_lock<std::mutex> guard(_lockMedium);
-							if (!bypass) [[likely]]
-								_tasks_medium.push_back(a_task);
-							else
-								_tasks_medium.push_front(a_task);
-							_condition_medium.notify_one();
-							break;
-						}
-					case FunctionType::Heavy:
-						{
-							std::unique_lock<std::mutex> guard(_lock);
-							if (!bypass) [[likely]]
-								_tasks.push_back(a_task);
-							else
-								_tasks.push_front(a_task);
-							_condition.notify_one();
-						}
-						break;
-					};
-				} else {
-					FunctionType type = a_task->GetFunctionType();
-					switch (type) {
-					case FunctionType::Light:
-						if (_controlEnableLight) {
-							std::unique_lock<std::mutex> guard(_lock);
-							if (!bypass) [[likely]]
-								_tasks_light.push_back(a_task);
-							else
-								_tasks_light.push_front(a_task);
-							_condition.notify_one();
-							break;
-						}
-					case FunctionType::Medium:
-						if (_controlEnableMedium) {
-							std::unique_lock<std::mutex> guard(_lock);
-							if (!bypass) [[likely]]
-								_tasks_medium.push_back(a_task);
-							else
-								_tasks_medium.push_front(a_task);
-							_condition.notify_one();
-							break;
-						}
-					case FunctionType::Heavy:
-						{
-							std::unique_lock<std::mutex> guard(_lock);
-							if (!bypass) [[likely]]
-								_tasks.push_back(a_task);
-							else
-								_tasks.push_front(a_task);
-							_condition.notify_one();
-						}
-						break;
-					};
-				}
+				Enqueue(TaskEntry{ a_task, nullptr }, bypass);
 				std::unique_lock<std::mutex> execLock(_executedTasksLock);
 				int32_t type = (int32_t)a_task->GetType();
 				std::string name = std::string(a_task->GetName() /*typeid(T).name()) + " | " + std::string((char*)&type* 4*/);
@@ -361,9 +400,13 @@ namespace CommonLib
 		/// </summary>
 		void RequestFreeze();
 		/// <summary>
-		/// Freezes task execution
+		/// Freezes task execution: waits until every running task has finished, suspended itself (wait, yield) or reached a
+		/// Checkpoint(). A task that calls Freeze itself is not waited for. Tasks that do not reach a checkpoint are reported
+		/// in the log every 5 seconds.
 		/// </summary>
-		void Freeze();
+		/// <param name="timeout">longest time to wait, the default waits forever</param>
+		/// <returns>false if the controller did not freeze in time; it stays frozen until Thaw()</returns>
+		bool Freeze(std::chrono::milliseconds timeout = std::chrono::milliseconds::max());
 		/// <summary>
 		/// Resumes task execution
 		/// </summary>

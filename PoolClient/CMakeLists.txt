@@ -41,6 +41,7 @@ if ("${EnableUI}" STREQUAL "ON")
 endif()
 find_package(LibLZMA CONFIG REQUIRED)
 find_package(Boost_thread CONFIG REQUIRED)
+find_package(boost_context CONFIG REQUIRED)
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}" STREQUAL "Clang;MSVC")
         find_package(Boost

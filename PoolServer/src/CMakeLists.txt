@@ -205,6 +205,7 @@ else()
 		c
 		liblzma::liblzma
 		Boost::thread
+		Boost::context
 	)
 endif()
 

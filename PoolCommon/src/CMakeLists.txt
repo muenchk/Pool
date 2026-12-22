@@ -196,6 +196,7 @@ if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_COMPILER_ID};${CMA
 		PUBLIC
 			fmt::fmt
 			CrashHandler
+			Boost::context
 			liblzma::liblzma
 			OpenSSL::SSL 
 			OpenSSL::Crypto
@@ -214,6 +215,7 @@ else()
 		c
 		liblzma::liblzma
 		Boost::thread
+		Boost::context
 		OpenSSL::SSL 
 		OpenSSL::Crypto
 		tss2-esys

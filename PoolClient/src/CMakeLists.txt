@@ -213,6 +213,7 @@ function(pool_add_application TGT ROLE_DEFINE)
 				c
 				liblzma::liblzma
 				Boost::thread
+				Boost::context
 		)
 	endif()
 

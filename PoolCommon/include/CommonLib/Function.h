@@ -86,6 +86,26 @@ namespace CommonLib
 		}
 
 		virtual const char* GetName() = 0;
+
+		/// <summary>
+		/// Whether Run() can carry on from the state value saved with this function (see GetState).
+		/// A function that returns false starts over, with state 0, when it is loaded from a save.
+		/// Within one session a function that was frozen at a checkpoint always carries on where it was, resumable or not.
+		/// </summary>
+		virtual bool Resumable() { return false; }
+
+		/// <summary>
+		/// Internal state machine value of the function. It is saved by the TaskController (not by WriteData), so a resumable
+		/// function only has to switch on GetState() at the start of Run(), call SetState() when it has reached the next
+		/// step, and keep everything it needs to continue in its own saved members.
+		/// The TaskController saves a function only while all tasks are stopped at a checkpoint, a wait or a yield, so the
+		/// state value and the members are consistent.
+		/// </summary>
+		uint16_t GetState() const { return _state; }
+		void SetState(uint16_t state) { _state = state; }
+
+	private:
+		uint16_t _state = 0;
 	};
 
 	class IFunctionFactory
