@@ -7,6 +7,7 @@
 #include "MessageHandler.h"
 #include "Settings.h"
 #include "Objects/User.h"
+#include "Objects/AdministrativeSchedule.h"
 #include "UserManager.h"
 #include "UnitManager.h"
 
@@ -36,6 +37,7 @@ std::vector<std::string> _configPaths = {
 void RegisterFactories()
 {
 	Data::RegisterFormFactory(User::kFormType, UserFactory::GetSingleton());
+	Data::RegisterFormFactory(AdministrativeSchedule::kFormType, AdministrativeScheduleFactory::GetSingleton());
 }
 
 void FormCreated(CommonLib::Ref<CommonLib::ISerializable> ref, uint64_t type)
@@ -85,7 +87,8 @@ int main(int argc, char** argv)
 	if (!session->Load(settings)) {
 		session->CreateSession(settings);
 	}
-	session->Run();
+	// init session dependents
+	AdministrativeSchedule::Open(session);
 	auto computers = session->GetFormsOfType<Computer>();
 	MessageHandler::GetSingleton()->SetData(session);
 	UserManager::GetSingleton()->SetData(session);
@@ -93,6 +96,9 @@ int main(int argc, char** argv)
 	for (auto computer : computers) {
 		MessageHandler::GetSingleton()->RegisterComputer(computer);
 	}
+
+	// begin session
+	session->Run();
 
 	if (argc == 2 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
 		std::cerr << "usage: " << argv[0] << " [--new-token <client-name> [agent|client]] | [--reset-admin-password]\n";

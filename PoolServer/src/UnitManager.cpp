@@ -1,6 +1,7 @@
 #include "UnitManager.h"
 #include "UserManager.h"
 #include "MessageHandler.h"
+#include "Objects/AdministrativeSchedule.h"
 
 #include "CommonLib/Data.h"
 #include "CommonLib/Network/Computer.h"
@@ -235,6 +236,8 @@ namespace ServerN
 		if (auto up = ParentOf(pools, poolID))
 			up->RemoveMember<OrganizationalUnit>(target);
 		_data->DeleteFormRaw(target, false);
+		if (auto schedule = AdministrativeSchedule::Get())
+			schedule->RemoveSchedule(poolID);
 		Persist();
 		loginfo("[units] pool '{}' deleted", target->GetName());
 		r.result = UserResult::Ok;

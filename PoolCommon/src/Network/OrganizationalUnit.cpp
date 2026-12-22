@@ -38,6 +38,7 @@ namespace CommonLib
 
 			SAVE_WRITE(buffer, uint32_t, version);
 			SAVE_WRITE(buffer, FormID, _parentOU);
+			return true;
 		}
 		bool OrganizationalUnit::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 		{

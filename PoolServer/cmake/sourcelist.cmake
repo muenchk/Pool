@@ -45,7 +45,6 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/../include/Objects/User.h"
 	"${SOURCE_DIR}/../include/ObjectRegistry.h"
 	
-	"${SOURCE_DIR}/AdministrativeSchedule.cpp"
 	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/CommunicationUnits.cpp"
 	"${SOURCE_DIR}/ComputerManager.cpp"
