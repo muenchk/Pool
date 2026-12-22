@@ -27,7 +27,7 @@ namespace CommonLib
 
 		size_t Computer::GetDataSize()
 		{
-			size_t sz = ISerializable::GetDataSize()  // form stuff
+			size_t sz = OrganizationalUnit::GetDataSize()  // form stuff
 			            + 4                           // version
 			            + 4                           // computer type
 			            + 4                           // os type
@@ -44,7 +44,7 @@ namespace CommonLib
 
 		bool Computer::WriteData(Buffer::ArrayBuffer& buffer)
 		{
-			SAVE_WRITE_EXPR(ISerializable::WriteData(buffer));
+			SAVE_WRITE_EXPR(OrganizationalUnit::WriteData(buffer));
 
 			SAVE_WRITE(buffer, uint32_t, version);
 			SAVE_WRITE(buffer, uint32_t, (uint32_t)_computerType);
@@ -61,7 +61,7 @@ namespace CommonLib
 
 		bool Computer::ReadData(Buffer::ArrayBuffer& buffer, LoadResolver* resolver)
 		{
-			ISerializable::ReadData(buffer, resolver);
+			OrganizationalUnit::ReadData(buffer, resolver);
 
 			uint32_t vers = buffer.Read<uint32_t>();
 			switch (vers) {
@@ -115,7 +115,7 @@ namespace CommonLib
 		void Computer::CopyTo(ISerializable* other)
 		{
 			if (other) {
-				ISerializable::CopyTo(other);
+				OrganizationalUnit::CopyTo(other);
 				if (auto comp = other->As<Computer>(); comp) {
 					comp->_computerType = _computerType;
 					comp->_osType = _osType;
@@ -226,6 +226,8 @@ namespace CommonLib
 			hs = hs ^ (std::hash<std::string>{}(_mac.string()) << 1);
 			hs = hs ^ (std::hash<uint64_t>{}(_oldidentity) << 1);
 			hs = hs ^ (std::hash<uint64_t>{}(_identity) << 1);
+
+			hs = hs ^ (std::hash<size_t>{}(OrganizationalUnit::Hash()) << 1);
 
 			return hs;
 		}

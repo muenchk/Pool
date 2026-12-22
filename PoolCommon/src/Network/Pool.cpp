@@ -15,9 +15,9 @@ namespace CommonLib
 		}
 		size_t Pool::GetDataSize()
 		{
-			size_t sz = ISerializable::GetDataSize()  // form stuff
-			            + 4                           // version
-				+8 // size of _members
+			size_t sz = OrganizationalUnit::GetDataSize()  // form stuff
+			            + 4                                // version
+			            + 8                                // size of _members
 				;
 			sz += Buffer::_sizeof(_name);
 			sz += _members.size() * 8;
@@ -26,7 +26,7 @@ namespace CommonLib
 		}
 		bool Pool::WriteData(Buffer::ArrayBuffer& buffer)
 		{
-			SAVE_WRITE_EXPR(ISerializable::WriteData(buffer));
+			SAVE_WRITE_EXPR(OrganizationalUnit::WriteData(buffer));
 
 			SAVE_WRITE(buffer, uint32_t, version);
 			SAVE_WRITE(buffer, std::string, _name);
@@ -46,7 +46,7 @@ namespace CommonLib
 			if (_loadData == nullptr)
 				_loadData = new LoadData;
 
-			ISerializable::ReadData(buffer, resolver);
+			OrganizationalUnit::ReadData(buffer, resolver);
 
 			uint32_t vers = buffer.Read<uint32_t>();
 			switch (vers) {
@@ -103,12 +103,14 @@ namespace CommonLib
 			size_t hs = std::hash<std::string>{}(_name);
 			for (auto& member : _members)
 				hs = (hs * 31) ^ (member ? std::hash<FormID>{}(member->GetFormID()) : 0);
+
+			hs = hs ^ (std::hash<size_t>{}(OrganizationalUnit::Hash()) << 1);
 			return hs;
 		}
 		void Pool::CopyTo(ISerializable* other)
 		{
 			if (other) {
-				ISerializable::CopyTo(other);
+				OrganizationalUnit::CopyTo(other);
 				if (auto pool = other->As<Pool>(); pool) {
 					pool->_name = _name;
 					pool->_members = _members;

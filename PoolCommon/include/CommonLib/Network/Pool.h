@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CommonLib/OrganizationalUnit.h"
+#include "CommonLib/Network/OrganizationalUnit.h"
 
 namespace CommonLib
 {
@@ -45,6 +45,7 @@ namespace CommonLib
 			{
 				if (std::find(_members.begin(), _members.end(), member) == _members.end()) {
 					_members.push_back(member);
+					member->SetParentOU(_formid);
 					SetChanged();
 				}
 			}
@@ -55,6 +56,7 @@ namespace CommonLib
 			{
 				if (auto itr = std::find(_members.begin(), _members.end(), member); itr != _members.end()) {
 					_members.erase(itr);
+					member->SetParentOU(0);
 					SetChanged();
 				}
 			}

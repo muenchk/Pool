@@ -2,7 +2,7 @@
 
 #include "CommonLib/Serializable.h"
 #include "CommonLib/BufferOperations.h"
-#include "CommonLib/OrganizationalUnit.h"
+#include "CommonLib/Network/OrganizationalUnit.h"
 
 #include <set>
 
@@ -126,7 +126,7 @@ namespace CommonLib
 			virtual uint64_t GetOldIdentity();
 
 			// Inherited via OrganizationalUnit
-			std::vector<Ref<OrganizationalUnit>> GetUnits() override;
+			virtual std::vector<Ref<OrganizationalUnit>> GetUnits() override;
 		};
 
 		class ComputerFactory : public ISerializableFactory

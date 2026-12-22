@@ -9,9 +9,10 @@ namespace CommonLib
 
 	struct FormTypeAdditional
 	{
-		enum FormTypeAdditionals
+		enum FormTypeAdditionals : uint64_t
 		{
 			User = 'USER',
+			AdministrativeSchedule = 'ASCH'
 		};
 	};
 

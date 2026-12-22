@@ -32,6 +32,8 @@ namespace CommonLib
 		{
 			if (!rhs)
 				return true;
+			if (!lhs)
+				return false;
 			return lhs->GetFormID() < rhs->GetFormID();
 		}
 	};
@@ -613,4 +615,45 @@ namespace CommonLib
 			Pool = 'POOL',
 		};
 	};
+
+	template <class T>
+		requires std::is_base_of_v<ISerializable, T>
+	struct FormIDHash
+	{
+		using is_transparent = void;
+
+		std::size_t operator()(const Ref<T> form) const
+		{
+			return form ? std::hash<FormID>{}(form->GetFormID()) : 0;
+		}
+		std::size_t operator()(const FormID& formid) const
+		{
+			return std::hash<FormID>{}(formid);
+		}
+	};
+	template <class T>
+		requires std::is_base_of_v<ISerializable, T>
+	struct FormIDEqual
+	{
+		using is_transparent = void;
+
+		bool operator()(const Ref<T>& a, const Ref<T>& b) const
+		{
+			return a == b;
+		}
+		bool operator()(const Ref<T>& a, const FormID& formid) const
+		{
+			return a && a->GetFormID() == formid;
+		}
+		bool operator()(const FormID& formid, const Ref<T>& a) const
+		{
+			return a && a->GetFormID() == formid;
+		}
+	};
+
+	template <class X, class Y>
+	using unordered_form_map = std::unordered_map<Ref<X>, Y, FormIDHash<X>, FormIDEqual<X>>;
+
+	template <class X, class Y>
+	using form_map = std::map<Ref<X>, Y, FormIDLess<T>>;
 }
