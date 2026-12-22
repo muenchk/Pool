@@ -73,6 +73,10 @@ namespace CommonLib
 		/// how often full backups are created
 		/// </summary>
 		std::chrono::seconds _backupFrequency = std::chrono::seconds(3600 * 24);
+		/// <summary>
+		/// number of the newest backups that are kept, older ones are deleted. 0 keeps all.
+		/// </summary>
+		int32_t _backupsToKeep = 7;
 
 		bool _incrementalSaveFiles = true;
 		int32_t _createFullSaveEvery = 100;

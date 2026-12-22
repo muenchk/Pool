@@ -13,6 +13,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/ExecutionTask.h"
 	"${ROOT_DIR}/include/CommonLib/Flags.h"
 	"${ROOT_DIR}/include/CommonLib/Function.h"
+	"${ROOT_DIR}/include/CommonLib/FunctionTask.h"
 	"${ROOT_DIR}/include/CommonLib/Hashing.h"
 	"${ROOT_DIR}/include/CommonLib/IMessageHandler.h"
 	"${ROOT_DIR}/include/CommonLib/Input.h"
@@ -50,6 +51,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/UserMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/ServerManagementMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
@@ -112,6 +114,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/ExecutionTask.h"
 	"${ROOT_DIR}/include/CommonLib/Flags.h"
 	"${ROOT_DIR}/include/CommonLib/Function.h"
+	"${ROOT_DIR}/include/CommonLib/FunctionTask.h"
 	"${ROOT_DIR}/include/CommonLib/Hashing.h"
 	"${ROOT_DIR}/include/CommonLib/IMessageHandler.h"
 	"${ROOT_DIR}/include/CommonLib/Input.h"
@@ -149,6 +152,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/UserMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/ServerManagementMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"

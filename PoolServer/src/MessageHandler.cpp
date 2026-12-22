@@ -5,6 +5,7 @@
 #include "CommonLib/Network/Communication.h"
 #include "Communication.h"
 #include "UserManager.h"
+#include "CommonLib/FunctionTask.h"
 
 
 #pragma push_macro("SendMessage")
@@ -35,12 +36,18 @@ namespace ServerN
 					if (imessage) {
 						// the message is owned by us from here on
 						std::unique_ptr<CommonLib::Network::Functions::IMessage> owned(imessage);
-						if (message.fromUserClient)
-							communication->HandleUserMessage(message.connectionID, imessage);
-						else if (Communication::IsUserFunction(imessage->FunctionType()))
-							communication->RejectUserRequest(message.connectionID, imessage);
-						else
-							communication->HandleMessage(message.clientFormID, imessage);
+						const uint64_t function = imessage->FunctionType();
+						const uint64_t connectionID = message.connectionID;
+						if (message.fromUserClient && (function == CommonLib::Network::ServerFunctions::Login || function == CommonLib::Network::ServerFunctions::Logout || Communication::IsManagementFunction(function))) {
+							// session and server management is handled right here, in order: a login is complete before the next message of the connection is looked at
+							communication->HandleUserMessage(connectionID, imessage);
+						} else if (message.fromUserClient) {
+							Dispatch(connectionID, function, std::move(owned), [communication, connectionID](CommonLib::Network::Functions::IMessage* m) { communication->HandleUserMessage(connectionID, m); });
+						} else if (Communication::IsUserFunction(function)) {
+							communication->RejectUserRequest(connectionID, imessage);
+						} else {
+							Dispatch(connectionID, function, std::move(owned), [communication, formID = message.clientFormID](CommonLib::Network::Functions::IMessage* m) { communication->HandleMessage(formID, m); });
+						}
 					}
 				}
 				catch (std::exception& e) {
@@ -51,6 +58,41 @@ namespace ServerN
 				delete message.data;
 			}
 		}
+	}
+	void MessageHandler::FinishRequest(uint64_t connectionID)
+	{
+		std::unique_lock<std::mutex> guard(_inFlightMutex);
+		if (auto itr = _inFlight.find(connectionID); itr != _inFlight.end() && itr->second > 0)
+			itr->second--;
+	}
+	void MessageHandler::Dispatch(uint64_t connectionID, uint64_t function, std::unique_ptr<CommonLib::Network::Functions::IMessage> message, std::function<void(CommonLib::Network::Functions::IMessage*)> handler)
+	{
+		{
+			std::unique_lock<std::mutex> guard(_inFlightMutex);
+			int& count = _inFlight[connectionID];
+			if (count >= kMaxInFlightPerConnection) {
+				logwarn("Dropped function {} of connection {}: {} requests of this connection are already being handled", Utility::GetHex(function), Utility::GetHex(connectionID), count);
+				return;
+			}
+			count++;
+		}
+		// std::function needs a copyable callable
+		std::shared_ptr<CommonLib::Network::Functions::IMessage> shared(std::move(message));
+		auto work = [this, connectionID, function, shared, handler]() {
+			try {
+				handler(shared.get());
+			} catch (const std::exception& e) {
+				logwarn("Handling function {} of connection {} failed: {}", Utility::GetHex(function), Utility::GetHex(connectionID), e.what());
+			}
+			FinishRequest(connectionID);
+		};
+		auto controller = _data ? _data->GetTaskController() : Ref<CommonLib::TaskController>();
+		if (!controller) {
+			logwarn("No task controller, handling function {} of connection {} right here", Utility::GetHex(function), Utility::GetHex(connectionID));
+			work();
+			return;
+		}
+		CommonLib::PostTask(*controller.get(), "Handle:" + Utility::GetHex(function), std::move(work));
 	}
 	void MessageHandler::ReceivedMessage(uint64_t clientID, unsigned char* data, size_t size)
 	{
@@ -259,6 +301,10 @@ namespace ServerN
 	}
 	void MessageHandler::UnregisterClient(uint64_t clientID)
 	{
+		{
+			std::unique_lock<std::mutex> guard(_inFlightMutex);
+			_inFlight.erase(clientID);
+		}
 		UserManager::GetSingleton()->EndSession(clientID);
 		FormID clientFormID = 0;
 		{

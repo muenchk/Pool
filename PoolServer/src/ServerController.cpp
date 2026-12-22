@@ -75,12 +75,25 @@ namespace ServerN
 			});
 			_server->onDisconnect([this](std::shared_ptr<Client> c) { OnDisconnect(c); });
 
-			asio::signal_set signals(_server->io(), SIGINT, SIGTERM);
-			signals.async_wait([server = _server](const error_code&, int) { server->stop(); });
+			_signals = std::make_shared<asio::signal_set>(_server->io(), SIGINT, SIGTERM);
+			_signals->async_wait([server = _server](const error_code& ec, int) {
+				if (!ec)
+					server->stop();
+			});
 
 			_server->run();
 		} catch (const std::exception& e) {
 			logcritical("fatal: {}", e.what());
+		}
+	}
+	void ServerController::RequestStop()
+	{
+		if (_server) {
+			asio::post(_server->io(), [signals = _signals] {
+				if (signals)
+					signals->cancel();
+			});
+			_server->stop();
 		}
 	}
 	void ServerController::StopServer()

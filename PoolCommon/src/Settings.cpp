@@ -37,6 +37,7 @@ namespace CommonLib
 		data._saveToLoad = Json::GetInt("_saveToLoad", j[DataSection], data._saveToLoad);
 		data._saveFrequency = Json::GetSeconds("_saveFrequency", j[DataSection], data._saveFrequency);
 		data._backupFrequency = Json::GetSeconds("_backupFrequency", j[DataSection], data._backupFrequency);
+		data._backupsToKeep = Json::GetInt("_backupsToKeep", j[DataSection], data._backupsToKeep);
 
 		data._incrementalSaveFiles = Json::GetBool("_incrementalSaveFiles", j[DataSection], data._incrementalSaveFiles);
 		data._createFullSaveEvery = Json::GetInt("_createFullSaveEvery", j[DataSection], data._createFullSaveEvery);
@@ -72,6 +73,7 @@ namespace CommonLib
 		j[DataSection]["_saveToLoad"] = data._saveToLoad;
 		j[DataSection]["_saveFrequency"] = data._saveFrequency.count();
 		j[DataSection]["_backupFrequency"] = data._backupFrequency.count();
+		j[DataSection]["_backupsToKeep"] = data._backupsToKeep;
 		j[DataSection]["_incrementalSaveFiles"] = data._incrementalSaveFiles;
 		j[DataSection]["_createFullSaveEvery"] = data._createFullSaveEvery;
 		j[DataSection]["_compressionAlgorithm"] = (uint32_t)data._compressionAlgorithm;

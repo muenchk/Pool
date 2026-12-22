@@ -56,7 +56,7 @@ namespace ClientN
 
 				std::unique_ptr<CommonLib::Network::Functions::IMessage> imessage(CommonLib::Network::FunctionRegistry::CreateMessage(buffer));
 				if (imessage) {
-					communication->HandleMessage(imessage.get(), message.verified);
+					communication->HandleMessage(std::move(imessage), message.verified);
 				}
 
 				delete message.data;

@@ -53,14 +53,12 @@ namespace ServerN
 		// restore old handles
 		{
 			Spinlock guard(_eraseHandleQueueLock);
-			for (auto itr = _eraseHandleQueue.begin(); itr != _eraseHandleQueue.end(); itr++) {
-				if (*itr) {
-					if ((*itr)->clientID == client) {
-						itr = _eraseHandleQueue.erase(itr);
-						if (itr == _eraseHandleQueue.end())
-							break;
-					}
-				}
+			for (auto itr = _eraseHandleQueue.begin(); itr != _eraseHandleQueue.end();) {
+				if (*itr && (*itr)->clientID == client) {
+					delete *itr;
+					itr = _eraseHandleQueue.erase(itr);
+				} else
+					++itr;
 			}
 		}
 		// create clientCommInfo
@@ -75,26 +73,31 @@ namespace ServerN
 	}
 	void Communication::Update(std::chrono::nanoseconds timePassed)
 	{
-		// update handle erasure
+		// update handle erasure: clients that have been gone for too long lose their handles
+		std::vector<FormID> expired;
 		{
 			Spinlock guard(_eraseHandleQueueLock);
-			for (auto itr = _eraseHandleQueue.begin(); itr != _eraseHandleQueue.end(); itr++) {
-				if (*itr) {
-					(*itr)->timeLeft -= timePassed;
-					if ((*itr)->timeLeft < 0ns) {
-						_registry.EraseAllHandles((*itr)->clientID);
-						// erase communication info -> reset communication and messaging
-						Spinlock guard2(_clientCommMapLock);
-						if (auto itr2 = _clientCommMap.find((*itr)->clientID); itr2 != _clientCommMap.end()) {
-							delete itr2->second;
-							_clientCommMap.erase((*itr)->clientID);
-						}
-
-						itr = _eraseHandleQueue.erase(itr);
-						if (itr == _eraseHandleQueue.end())
-							break;
-					}
+			for (auto itr = _eraseHandleQueue.begin(); itr != _eraseHandleQueue.end();) {
+				if (!*itr) {
+					itr = _eraseHandleQueue.erase(itr);
+					continue;
 				}
+				(*itr)->timeLeft -= timePassed;
+				if ((*itr)->timeLeft < 0ns) {
+					expired.push_back((*itr)->clientID);
+					delete *itr;
+					itr = _eraseHandleQueue.erase(itr);
+				} else
+					++itr;
+			}
+		}
+		for (FormID clientID : expired) {
+			_registry.EraseAllHandles(clientID);
+			// erase communication info -> reset communication and messaging
+			Spinlock guard2(_clientCommMapLock);
+			if (auto itr2 = _clientCommMap.find(clientID); itr2 != _clientCommMap.end()) {
+				delete itr2->second;
+				_clientCommMap.erase(itr2);
 			}
 		}
 	}
@@ -306,7 +309,7 @@ namespace ServerN
 	{
 		return function == ServerFunctions::Login || function == ServerFunctions::CreateUser || function == ServerFunctions::GrantPermissions ||
 		       function == ServerFunctions::DeleteUser || function == ServerFunctions::ListUsers || function == ServerFunctions::ServerOverview ||
-		       function == ServerFunctions::Logout || IsUnitFunction(function);
+		       function == ServerFunctions::Logout || IsUnitFunction(function) || IsManagementFunction(function);
 	}
 
 	void Communication::RejectUserRequest(uint64_t connectionID, IMessage* message)
@@ -320,6 +323,10 @@ namespace ServerN
 		r.message = text;
 		if (IsUnitFunction(message->FunctionType())) {
 			RejectUnitRequest(connectionID, message, text);
+			return;
+		}
+		if (IsManagementFunction(message->FunctionType())) {
+			ReplyManagement(connectionID, message, r.result, text);
 			return;
 		}
 		switch (message->FunctionType()) {
@@ -431,6 +438,13 @@ namespace ServerN
 			break;
 		case ServerFunctions::MoveUnit:
 			Handler_MoveUnit(connectionID, message);
+			break;
+		case ServerFunctions::ShutdownServer:
+		case ServerFunctions::RestartServer:
+		case ServerFunctions::UpdateServer:
+		case ServerFunctions::SaveServer:
+		case ServerFunctions::BackupServer:
+			Handler_ServerManagement(connectionID, message);
 			break;
 		default:
 			// UI clients are not machines: they may not post agent data or request anything else.

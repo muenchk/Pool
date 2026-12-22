@@ -2,6 +2,7 @@
 #include "CommonLib/Network/UserMessages.h"
 #include "CommonLib/Network/ServerMessages.h"
 #include "CommonLib/Network/UnitMessages.h"
+#include "CommonLib/Network/ServerManagementMessages.h"
 #include "CommonLib/Data.h"
 #include "CommonLib/Utility.h"
 
@@ -51,6 +52,16 @@ namespace CommonLib
 			RegisterFunction(Functions::Server::DeletePoolResponse);
 			RegisterFunction(Functions::Client::MoveUnitRequest);
 			RegisterFunction(Functions::Server::MoveUnitResponse);
+			RegisterFunction(Functions::Client::ShutdownServerRequest);
+			RegisterFunction(Functions::Server::ShutdownServerResponse);
+			RegisterFunction(Functions::Client::RestartServerRequest);
+			RegisterFunction(Functions::Server::RestartServerResponse);
+			RegisterFunction(Functions::Client::UpdateServerRequest);
+			RegisterFunction(Functions::Server::UpdateServerResponse);
+			RegisterFunction(Functions::Client::SaveServerRequest);
+			RegisterFunction(Functions::Server::SaveServerResponse);
+			RegisterFunction(Functions::Client::BackupServerRequest);
+			RegisterFunction(Functions::Server::BackupServerResponse);
 		}
 
 

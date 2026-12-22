@@ -813,13 +813,13 @@ namespace CommonLib
 		// the same order as ClearTasks takes the locks
 		std::scoped_lock guard(_lock, _lockLight, _lockMedium);
 		for (auto& entry : _tasks)
-			if (entry.fn)
+			if (entry.fn && entry.fn->Savable())
 				heavy.push_back(entry.fn);
 		for (auto& entry : _tasks_medium)
-			if (entry.fn)
+			if (entry.fn && entry.fn->Savable())
 				medium.push_back(entry.fn);
 		for (auto& entry : _tasks_light)
-			if (entry.fn)
+			if (entry.fn && entry.fn->Savable())
 				light.push_back(entry.fn);
 		// suspended tasks are saved with their function and its state value, the stack itself cannot be saved
 		std::unique_lock<std::mutex> parkGuard(_parkLock);
@@ -829,7 +829,7 @@ namespace CommonLib
 		for (auto& run : _frozen)
 			stopped.push_back(run);
 		for (auto& run : stopped) {
-			if (!run->fn)
+			if (!run->fn || !run->fn->Savable())
 				continue;
 			switch (run->fn->GetFunctionType()) {
 			case FunctionType::Light:

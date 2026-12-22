@@ -83,6 +83,15 @@ namespace CommonLib
 				/// move a computer or a pool into a pool, or out of its pool
 				/// </summary>
 				MoveUnit,
+				/// <summary>
+				/// server management (each needs its own permission): shut the server application down / restart it /
+				/// update it from an archive on the server and restart it / save now / create a backup now
+				/// </summary>
+				ShutdownServer,
+				RestartServer,
+				UpdateServer,
+				SaveServer,
+				BackupServer,
 			};
 		};
 

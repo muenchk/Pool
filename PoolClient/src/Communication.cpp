@@ -95,15 +95,40 @@ namespace ClientN
 	}
 #endif
 
-	void Communication::HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified)
-	{
 #ifdef POOL_AGENT
+	void Communication::SetTaskController(CommonLib::TaskController* controller)
+	{
+		_controller = controller;
+	}
+	void Communication::RunAsTask(const std::string& name, std::function<void()> work)
+	{
+		auto wrapped = [name, work = std::move(work)]() {
+			try {
+				work();
+			} catch (const std::exception& e) {
+				logwarn("The task {} failed: {}", name, e.what());
+			}
+		};
+		if (auto controller = _controller.load()) {
+			CommonLib::PostTask(*controller, name, std::move(wrapped));
+		} else {
+			wrapped();
+		}
+	}
+#endif
+
+	void Communication::HandleMessage(std::unique_ptr<CommonLib::Network::Functions::IMessage> owned, bool verified)
+	{
+		IMessage* message = owned.get();
+#ifdef POOL_AGENT
+		// every request is answered by a task: gathering system information must not hold up the message thread
+		auto shared = std::shared_ptr<IMessage>(std::move(owned));
 		switch (message->FunctionType()) {
 		case ClientFunctions::RequestClientInfo:
-			Handle_RequestClientInfo(message);
+			RunAsTask("RequestClientInfo", [this, shared] { Handle_RequestClientInfo(shared.get()); });
 			break;
 		case ClientFunctions::RequestClientStats:
-			Handle_RequestClientStats(message);
+			RunAsTask("RequestClientStats", [this, shared] { Handle_RequestClientStats(shared.get()); });
 			break;
 		case ClientFunctions::ExecuteFunction:
 		case ClientFunctions::RunProgram:
@@ -113,9 +138,9 @@ namespace ClientN
 				break;
 			}
 			if (message->FunctionType() == ClientFunctions::ExecuteFunction)
-				Handle_ExecuteFunction(message);
+				RunAsTask("ExecuteFunction", [this, shared] { Handle_ExecuteFunction(shared.get()); });
 			else
-				Handle_RunProgram(message);
+				RunAsTask("RunProgram", [this, shared] { Handle_RunProgram(shared.get()); });
 			break;
 		default:
 			logwarn("unhandled function {}", message->FunctionType());

@@ -19,6 +19,8 @@ namespace ServerN
 	public:
 		void LoadSettings(std::filesystem::path jsonpath);
 		void SaveSettings(std::filesystem::path jsonpath);
+		// all settings (common ones and the server's own) as json, for comparing
+		json ToJson();
 		std::filesystem::path GetCertificatePath();
 		uint16_t GetPort();
 		TrustLevel GetMinClientTrustLevel(); 

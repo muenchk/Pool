@@ -4,6 +4,7 @@
 #undef SendMessage
 
 #include "CommonLib/Network/Communication.h"
+#include "CommonLib/Network/UserMessages.h"
 
 #include "ObjectRegistry.h"
 
@@ -73,6 +74,9 @@ namespace ServerN
 		void Handler_DeletePool(uint64_t connectionID, IMessage* message);
 		void Handler_MoveUnit(uint64_t connectionID, IMessage* message);
 		static bool IsUnitFunction(uint64_t function);
+		// server management (CommunicationManagement.cpp)
+		void Handler_ServerManagement(uint64_t connectionID, IMessage* message);
+		void ReplyManagement(uint64_t connectionID, IMessage* message, CommonLib::Network::UserResult result, const std::string& text);
 		void RejectUnitRequest(uint64_t connectionID, IMessage* message, const std::string& text);
 
 	public:
@@ -84,6 +88,8 @@ namespace ServerN
 		void HandleUserMessage(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);
 		// true if [function] is one of the user management requests (those belong to UI clients only)
 		static bool IsUserFunction(uint64_t function);
+		// true if [function] is a server management command (shutdown, restart, update, save, backup)
+		static bool IsManagementFunction(uint64_t function);
 		// Answer a user management request that arrived from a connection enrolled as an agent, so the sender is not left waiting.
 		void RejectUserRequest(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);
 

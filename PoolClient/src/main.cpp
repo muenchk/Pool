@@ -9,6 +9,9 @@
 #include "MessageHandler.h"
 #include "Communication.h"
 #include "Settings.h"
+#ifdef POOL_AGENT
+#	include "CommonLib/FunctionTask.h"
+#endif
 
 #ifdef POOL_CLIENT
 #	include "UI/UIMain.h"
@@ -56,10 +59,28 @@ namespace
 	}
 
 	// Connects to the server (enrolling first if needed) and blocks until stopped.
-	void RunConnection(const std::string& token, std::shared_ptr<Settings> settings)
+	void RunConnection(const std::string& token, std::shared_ptr<Settings> settings, std::shared_ptr<CommonLib::Data> session)
 	{
 		const std::string host = settings->GetServerIP();
 		const uint16_t port = settings->GetPort();
+
+#ifdef POOL_AGENT
+		// The agent's work (answering the server, reporting status) runs on a TaskController. Nothing is ever saved on the agent.
+		// The guard stops the controller on every way out of this function.
+		session->CreateSession(settings);
+		session->Run();
+		Communication::GetSingleton()->SetTaskController(session->GetTaskController().get());
+		struct SessionGuard
+		{
+			std::shared_ptr<CommonLib::Data> session;
+			~SessionGuard()
+			{
+				Communication::GetSingleton()->SetTaskController(nullptr);
+				session->Stop(true);
+				session->Dispose();
+			}
+		} sessionGuard{ session };
+#endif
 
 		try {
 			const auto certDir = settings->GetCertificatePath();
@@ -116,7 +137,7 @@ namespace
 
 			// 4. Application traffic: the agent says hello on every (re)connect.
 #ifdef POOL_AGENT
-			conn->onConnect([] { Communication::GetSingleton()->PostClientInfo(); });
+			conn->onConnect([] { Communication::GetSingleton()->RunAsTask("PostClientInfo", [] { Communication::GetSingleton()->PostClientInfo(); }); });
 #else
 			// The server remembers a login per connection: a new connection starts logged out.
 			conn->onConnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset(); });
@@ -125,23 +146,15 @@ namespace
 
 			// The agent additionally reports its status periodically. The UI client has no machine status to report.
 #ifdef POOL_AGENT
-			asio::steady_timer ticker(conn->io());
-			std::function<void()> tick = [&] {
-				ticker.expires_after(std::chrono::seconds(10));
-				ticker.async_wait([&](const error_code& ec) {
-					if (ec)
-						return;  // cancelled on shutdown
-					Communication::GetSingleton()->PostClientStats();
-					tick();
-				});
-			};
-			tick();
+			// a task on the controller, suspended between two reports (it does not occupy a worker thread)
+			auto statsTask = std::make_shared<CommonLib::PeriodicFunction>("PostClientStats", std::chrono::seconds(10), [](std::chrono::nanoseconds) { Communication::GetSingleton()->PostClientStats(); });
+			session->GetTaskController()->AddTask(statsTask);
 #endif
 
 			asio::signal_set signals(conn->io(), SIGINT, SIGTERM);
 			signals.async_wait([&](const error_code&, int) {
 #ifdef POOL_AGENT
-				ticker.cancel();
+				statsTask->Stop();
 #endif
 				conn->stop();
 			});
@@ -152,7 +165,7 @@ namespace
 			// 5. Connect with mutual TLS; reconnects automatically whenever the link drops.
 			conn->run();
 #ifdef POOL_AGENT
-			ticker.cancel();
+			statsTask->Stop();
 #endif
 		} catch (const std::exception& e) {
 			logcritical("fatal: {}", e.what());
@@ -188,6 +201,7 @@ namespace
 	SERVICE_STATUS_HANDLE g_statusHandle = nullptr;
 	std::shared_ptr<Settings> g_settings;
 	std::string g_token;
+	std::shared_ptr<CommonLib::Data> g_session;
 
 	void ReportStatus(DWORD state)
 	{
@@ -215,7 +229,7 @@ namespace
 			return;
 		ReportStatus(SERVICE_START_PENDING);
 		ReportStatus(SERVICE_RUNNING);
-		RunConnection(g_token, g_settings);
+		RunConnection(g_token, g_settings, g_session);
 		ReportStatus(SERVICE_STOPPED);
 	}
 }
@@ -234,6 +248,7 @@ int main(int argc, char** argv)
 		if (std::string_view(argv[i]) == "--service") {
 			g_settings = settings;
 			g_token = token;
+			g_session = session;
 			SERVICE_TABLE_ENTRYW table[] = { { const_cast<LPWSTR>(kServiceName), ServiceMain }, { nullptr, nullptr } };
 			if (!StartServiceCtrlDispatcherW(table)) {
 				logcritical("--service: not started by the service control manager");
@@ -245,7 +260,7 @@ int main(int argc, char** argv)
 #	endif
 
 	// Foreground mode: Ctrl+C / SIGTERM stop it (handled inside RunConnection).
-	RunConnection(token, settings);
+	RunConnection(token, settings, session);
 	return g_error == 0 ? 0 : 1;
 }
 
@@ -263,7 +278,7 @@ int main(int argc, char** argv)
 	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
 	const std::string token = FindEnrollmentToken(argc, argv);
 
-	std::thread th(RunConnection, token, settings);
+	std::thread th(RunConnection, token, settings, session);
 
 	// g_error: <0 still running, 0 exited cleanly, 1 connection setup failed
 	ClientN::UI::GetSingleton()->Main();

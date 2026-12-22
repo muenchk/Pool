@@ -347,6 +347,16 @@ namespace CommonLib
 		/// <param name="ignorepriorsaves"></param>
 		void LoadIntern(std::filesystem::path path, bool ignorepriorsaves = false);
 
+		/// <summary>
+		/// writes a save. A backup is a complete save written to the backup path that leaves the regular save state alone.
+		/// </summary>
+		/// <returns>whether the file was written</returns>
+		bool SaveIntern(std::shared_ptr<IFunction> callback, bool backup);
+		/// <summary>
+		/// deletes the oldest backups beyond DataSettings::_backupsToKeep
+		/// </summary>
+		void PruneBackups();
+
 	public:
 		Data();
 		virtual ~Data();
@@ -401,6 +411,24 @@ namespace CommonLib
 		virtual void CreateSession(std::shared_ptr<ISettings> settings);
 
 		virtual void Save(std::shared_ptr<IFunction> callback);
+
+		/// <summary>
+		/// Creates a full backup (complete save, independent of earlier saves) in the backup path and deletes the oldest
+		/// ones beyond _backupsToKeep. The regular save numbering and the incremental chain are not changed.
+		/// </summary>
+		/// <returns>whether the backup was written</returns>
+		bool CreateBackup();
+
+		/// <summary>
+		/// save files (number -> path) named <saveFileName>_<number><saveExtension> in [directory]
+		/// </summary>
+		static std::map<int32_t, std::filesystem::path> FindSaveFiles(const std::filesystem::path& directory, const DataSettings& settings);
+
+		/// <summary>
+		/// Copies backup [number] (0: the last one) from the backup path into the save path as the newest save, so the next
+		/// Load() picks it up. Nothing is changed if the backup does not exist.
+		/// </summary>
+		static bool RestoreBackup(std::shared_ptr<ISettings> settings, int32_t number = 0);
 
 		virtual void Run();
 		virtual void Stop(bool stopHandlers = true);

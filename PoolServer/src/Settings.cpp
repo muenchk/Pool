@@ -54,6 +54,13 @@ namespace ServerN
 		ISettings::LoadSettings(j);
 		LoadServerSection(j);
 	}
+	json Settings::ToJson()
+	{
+		json j = json::object();
+		ISettings::SaveSettings(j);
+		SaveServerSection(j);
+		return j;
+	}
 	void Settings::SaveSettings(std::filesystem::path jsonpath)
 	{
 		if (jsonpath.empty())

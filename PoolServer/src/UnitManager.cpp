@@ -1,4 +1,5 @@
 #include "UnitManager.h"
+#include "PersistFlag.h"
 #include "UserManager.h"
 #include "MessageHandler.h"
 #include "Objects/AdministrativeSchedule.h"
@@ -66,11 +67,8 @@ namespace ServerN
 
 	void UnitManager::Persist()
 	{
-		try {
-			_data->Save(nullptr);
-		} catch (const std::exception& e) {
-			logcritical("[units] cannot save: {}", std::string(e.what()));
-		}
+		// the supervision loop in main saves within a second; saving here could block on a lock held by this thread's callers
+		PersistFlag::GetSingleton()->Request();
 	}
 
 	bool UnitManager::ValidPoolName(const std::string& name)

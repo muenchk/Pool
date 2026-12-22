@@ -725,6 +725,76 @@ namespace CommonLib
 
 	void Data::Save(std::shared_ptr<IFunction> callback)
 	{
+		SaveIntern(callback, false);
+	}
+
+	bool Data::CreateBackup()
+	{
+		return SaveIntern(nullptr, true);
+	}
+
+	std::map<int32_t, std::filesystem::path> Data::FindSaveFiles(const std::filesystem::path& directory, const DataSettings& settings)
+	{
+		std::map<int32_t, std::filesystem::path> found;
+		std::error_code ec;
+		if (!std::filesystem::is_directory(directory, ec))
+			return found;
+		const std::string prefix = settings._saveFileName.string() + "_";
+		for (const auto& entry : std::filesystem::directory_iterator(directory, ec)) {
+			if (!entry.is_regular_file(ec) || entry.path().extension() != settings._saveExtension)
+				continue;
+			const std::string stem = entry.path().stem().string();
+			if (stem.size() <= prefix.size() || stem.compare(0, prefix.size(), prefix) != 0)
+				continue;
+			const std::string number = stem.substr(prefix.size());
+			if (number.find_first_not_of("0123456789") != std::string::npos || number.size() > 9)
+				continue;
+			int32_t n = std::stoi(number);
+			if (n > 0)
+				found.insert_or_assign(n, entry.path());
+		}
+		return found;
+	}
+
+	bool Data::RestoreBackup(std::shared_ptr<ISettings> settings, int32_t number)
+	{
+		auto& ds = settings->GetDataSettings();
+		auto backups = FindSaveFiles(ds._backupPath, ds);
+		if (backups.empty()) {
+			logcritical("Cannot restore from backup: there are no backups in {}", ds._backupPath.string());
+			return false;
+		}
+		auto itr = number == 0 ? std::prev(backups.end()) : backups.find(number);
+		if (itr == backups.end()) {
+			std::string available;
+			for (auto& [n, path] : backups)
+				available += (available.empty() ? "" : ", ") + std::to_string(n);
+			logcritical("Cannot restore from backup: backup {} does not exist in {}, available: {}", number, ds._backupPath.string(), available);
+			return false;
+		}
+		try {
+			std::filesystem::create_directories(ds._savePath);
+			auto saves = FindSaveFiles(ds._savePath, ds);
+			const int32_t next = saves.empty() ? 1 : saves.rbegin()->first + 1;
+			const auto target = ds._savePath / (ds._saveFileName.string() + "_" + std::to_string(next) + ds._saveExtension.string());
+			auto temp = target;
+			temp += ".tmp";
+			std::filesystem::copy_file(itr->second, temp, std::filesystem::copy_options::overwrite_existing);
+			std::filesystem::rename(temp, target);
+			// the restored save has to be the one that is loaded
+			if (ds._saveToLoad >= 0)
+				ds._saveToLoad = next;
+			loginfo("Restored backup {} ({}) as save {}", itr->first, itr->second.string(), next);
+			return true;
+		} catch (const std::exception& e) {
+			logcritical("Cannot restore from backup {}: {}", itr->first, e.what());
+			return false;
+		}
+	}
+
+	bool Data::SaveIntern(std::shared_ptr<IFunction> callback, bool backup)
+	{
+		bool ok = false;
 		if (_loadSave._savelock.try_lock()) {
 			// update runtime
 			_runtime += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - _sessionBegin);
@@ -738,20 +808,35 @@ namespace CommonLib
 			_loadSave.status = "Beginning save...";
 			StartProfiling;
 
-			bool incrementalSave = _settings->GetDataSettings()._incrementalSaveFiles && (_settings->GetDataSettings()._createFullSaveEvery == 0 || _saveNumber % _settings->GetDataSettings()._createFullSaveEvery != 0);
+			// a backup is always a complete save that does not depend on earlier saves
+			bool incrementalSave = !backup && _settings->GetDataSettings()._incrementalSaveFiles && (_settings->GetDataSettings()._createFullSaveEvery == 0 || _saveNumber % _settings->GetDataSettings()._createFullSaveEvery != 0);
 
 			// state that has to be cleaned up if the save fails half way
 			Streambuf* sbuf = nullptr;
 			bool frozen = false;
 			std::filesystem::path savefile;
+			std::filesystem::path backupfile;
 
 			try {
-				// create a new file
-				std::string name = GetSaveName();
-				savefile = _settings->GetDataSettings()._savePath / name;
-				if (!std::filesystem::exists(_settings->GetDataSettings()._savePath))
-					std::filesystem::create_directories(_settings->GetDataSettings()._savePath);
-				std::ofstream fsave = std::ofstream(_settings->GetDataSettings()._savePath / name, std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
+				// create a new file. A backup is written next to the other backups, under a temporary name until it is complete,
+				// and does not touch the numbering of the regular saves.
+				std::string name;
+				if (backup) {
+					const auto& ds = _settings->GetDataSettings();
+					std::filesystem::create_directories(ds._backupPath);
+					auto existing = FindSaveFiles(ds._backupPath, ds);
+					const int32_t number = existing.empty() ? 1 : existing.rbegin()->first + 1;
+					name = ds._saveFileName.string() + "_" + std::to_string(number) + ds._saveExtension.string();
+					backupfile = ds._backupPath / name;
+					savefile = backupfile;
+					savefile += ".tmp";
+				} else {
+					name = GetSaveName();
+					savefile = _settings->GetDataSettings()._savePath / name;
+					if (!std::filesystem::exists(_settings->GetDataSettings()._savePath))
+						std::filesystem::create_directories(_settings->GetDataSettings()._savePath);
+				}
+				std::ofstream fsave = std::ofstream(savefile, std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
 
 				if (fsave.is_open() && fsave.good()) {
 					_loadSave.status = "Freezing controllers...";
@@ -897,22 +982,32 @@ namespace CommonLib
 						throw std::runtime_error("Could not write the save file completely");
 					fsave.close();
 					// the file was successfully written, so now clean up and prepare for continuation
-
-					// clear prior saves
-					if (!incrementalSave) {
-						_priorSaves.clear();
-					}
-					// flag all forms as not changed
-					for (auto& [formID, form] : _hashmap) {
-						form->ClearChanged();
+					if (backup) {
+						// the backup only counts once it is complete; the regular save state stays as it is
+						std::filesystem::rename(savefile, backupfile);
+						savefile.clear();
+					} else {
+						// clear prior saves
+						if (!incrementalSave) {
+							_priorSaves.clear();
+						}
+						// flag all forms as not changed
+						for (auto& [formID, form] : _hashmap) {
+							form->ClearChanged();
+						}
 					}
 					// unlock task controller and execution handler
 					_taskController->Thaw();
 					_executionHandler->Thaw();
 					frozen = false;
 
-					_loadSave.status = "Saved session.";
-					loginfo("Saved session.");
+					_loadSave.status = backup ? "Created backup." : "Saved session.";
+					if (backup) {
+						loginfo("Created backup {}", backupfile.string());
+					} else {
+						loginfo("Saved session.");
+					}
+					ok = true;
 
 				} else {
 					_loadSave.status = "Failed to save session.";
@@ -945,6 +1040,24 @@ namespace CommonLib
 			_loadSave._savelock.unlock();
 
 			logprofile(TimeProfiling, "Save");
+		}
+		if (ok && backup)
+			PruneBackups();
+		return ok;
+	}
+
+	void Data::PruneBackups()
+	{
+		const auto& ds = _settings->GetDataSettings();
+		if (ds._backupsToKeep <= 0)
+			return;
+		auto backups = FindSaveFiles(ds._backupPath, ds);
+		while ((int32_t)backups.size() > ds._backupsToKeep) {
+			std::error_code ec;
+			std::filesystem::remove(backups.begin()->second, ec);
+			if (ec)
+				logwarn("Cannot delete the old backup {}: {}", backups.begin()->second.string(), ec.message());
+			backups.erase(backups.begin());
 		}
 	}
 

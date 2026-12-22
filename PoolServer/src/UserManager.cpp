@@ -1,4 +1,5 @@
 #include "UserManager.h"
+#include "PersistFlag.h"
 
 #include <algorithm>
 #include <openssl/crypto.h>
@@ -85,11 +86,8 @@ namespace ServerN
 
 	void UserManager::Persist()
 	{
-		try {
-			_data->Save(nullptr);
-		} catch (const std::exception& e) {
-			logcritical("[users] cannot save user data: {}", std::string(e.what()));
-		}
+		// the supervision loop in main saves within a second; saving here could block on a lock held by this thread's callers
+		PersistFlag::GetSingleton()->Request();
 	}
 
 	std::string UserManager::SetupAdministrator(Ref<User> user)

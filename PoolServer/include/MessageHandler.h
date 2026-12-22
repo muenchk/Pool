@@ -5,6 +5,10 @@
 #include "CommonLib/Network/UserMessages.h"
 #include "CommonLib/Network/ServerMessages.h"
 #include <unordered_set>
+#include <unordered_map>
+#include <functional>
+#include <memory>
+#include <mutex>
 
 using Computer = CommonLib::Network::Computer;
 
@@ -48,6 +52,16 @@ namespace ServerN
 		std::atomic_flag _clientMapLock = ATOMIC_FLAG_INIT;
 
 		void AsyncHandler(std::stop_token stop);
+
+		// Requests handled by tasks right now, per connection. A connection that has too many in flight gets further requests dropped.
+		static constexpr int kMaxInFlightPerConnection = 64;
+		std::unordered_map<uint64_t, int> _inFlight;
+		std::mutex _inFlightMutex;
+		void FinishRequest(uint64_t connectionID);
+		/// <summary>
+		/// Hands a request to the TaskController: [handler] runs as a task (the message is owned by it)
+		/// </summary>
+		void Dispatch(uint64_t connectionID, uint64_t function, std::unique_ptr<CommonLib::Network::Functions::IMessage> message, std::function<void(CommonLib::Network::Functions::IMessage*)> handler);
 
 	public:
 		// Inherited via IMessageHandler

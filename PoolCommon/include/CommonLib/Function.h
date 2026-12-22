@@ -95,6 +95,12 @@ namespace CommonLib
 		virtual bool Resumable() { return false; }
 
 		/// <summary>
+		/// Whether the TaskController writes this function into a save. Functions that only make sense in this session
+		/// (handlers of a live connection, periodic checks) return false and are recreated by the program after loading.
+		/// </summary>
+		virtual bool Savable() { return true; }
+
+		/// <summary>
 		/// Internal state machine value of the function. It is saved by the TaskController (not by WriteData), so a resumable
 		/// function only has to switch on GetState() at the start of Run(), call SetState() when it has reached the next
 		/// step, and keep everything it needs to continue in its own saved members.

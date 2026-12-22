@@ -28,6 +28,16 @@ namespace CommonLib
 			/// </summary>
 			ManageUnits = (uint64_t)1 << 7,
 
+			/// <summary>
+			/// Server management: stop the server application / restart it / update it from an archive (local connections only) /
+			/// save now / create a backup now. Each is a permission of its own.
+			/// </summary>
+			ShutdownServer = (uint64_t)1 << 20,
+			RestartServer = (uint64_t)1 << 21,
+			UpdateServer = (uint64_t)1 << 22,
+			SaveServer = (uint64_t)1 << 23,
+			BackupServer = (uint64_t)1 << 24,
+
 			SubmitUserJobs = (uint64_t)1 << 10,
 			SubmitRootJobs = (uint64_t)1 << 11,
 
@@ -48,6 +58,7 @@ namespace CommonLib
 		/// All permission bits that exist. Requests containing other bits are rejected.
 		/// </summary>
 		static constexpr uint64_t kAll = Login | ViewDevices | ViewDeviceStatus | EnrollDevice | CreateNewUser | ChangeUserCredentials | DeleteUser | ManageUnits |
+		                                 ShutdownServer | RestartServer | UpdateServer | SaveServer | BackupServer |
 		                                 SubmitUserJobs | SubmitRootJobs | GrantUserPermissions | GrantDevicePermissions | Root;
 		/// <summary>
 		/// Every new account gets this without anybody having to grant it.

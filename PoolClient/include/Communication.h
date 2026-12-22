@@ -1,6 +1,9 @@
 #pragma once
 
 #include "CommonLib/Network/Communication.h"
+#ifdef POOL_AGENT
+#	include "CommonLib/FunctionTask.h"
+#endif
 
 using IMessage = CommonLib::Network::Functions::IMessage;
 
@@ -16,6 +19,9 @@ namespace ClientN
 		MessageHandler* _messageHandler = nullptr;
 
 		bool Send(IMessage& message);
+#ifdef POOL_AGENT
+		std::atomic<CommonLib::TaskController*> _controller{ nullptr };
+#endif
 
 #ifdef POOL_CLIENT
 		// A user management request that is waiting for its answer (see ICommunication::ClientCommInfo).
@@ -53,7 +59,19 @@ namespace ClientN
 		/// Handles a decoded message from the server. [verified] is true only if it arrived as a
 		/// signed task that passed verification.
 		/// </summary>
-		void HandleMessage(CommonLib::Network::Functions::IMessage* message, bool verified);
+		void HandleMessage(std::unique_ptr<CommonLib::Network::Functions::IMessage> message, bool verified);
+
+#ifdef POOL_AGENT
+		/// <summary>
+		/// The controller the agent's work runs on (null: the work runs on the calling thread). Set it before the connection
+		/// starts and clear it before the controller stops.
+		/// </summary>
+		void SetTaskController(CommonLib::TaskController* controller);
+		/// <summary>
+		/// Runs [work] as a task (or right here if there is no controller)
+		/// </summary>
+		void RunAsTask(const std::string& name, std::function<void()> work);
+#endif
 
 		static Communication* GetSingleton();
 
