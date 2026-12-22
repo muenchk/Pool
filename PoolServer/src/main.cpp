@@ -11,6 +11,7 @@
 #include "UserManager.h"
 #include "UnitManager.h"
 #include "Supervisor.h"
+#include "Communication.h"
 #include "ServerControl.h"
 
 
@@ -125,6 +126,7 @@ int main(int argc, char** argv)
 	MessageHandler::GetSingleton()->SetData(session);
 	UserManager::GetSingleton()->SetData(session);
 	UnitManager::GetSingleton()->SetData(session);
+	Communication::GetSingleton()->SetData(session);
 	for (auto computer : computers) {
 		MessageHandler::GetSingleton()->RegisterComputer(computer);
 	}

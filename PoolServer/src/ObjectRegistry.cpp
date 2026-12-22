@@ -25,10 +25,10 @@ namespace ServerN
 		// add formid to client storage
 		if (auto itr = _clientObjectMap.find(clientID); itr != _clientObjectMap.end()) {
 			if (itr->second) [[likely]] {
-				itr->second->insert(clientID);
+				itr->second->insert(formID);
 			} else {
 				itr->second = new std::unordered_set<FormID>;
-				itr->second->insert(clientID);
+				itr->second->insert(formID);
 			}
 		} else {
 			auto set = new std::unordered_set<FormID>;
@@ -36,11 +36,15 @@ namespace ServerN
 			_clientObjectMap.insert_or_assign(clientID, set);
 		}
 	}
+	void ObjectRegistry::SetData(std::shared_ptr<IData> data)
+	{
+		_data = std::move(data);
+	}
 	void ObjectRegistry::AddHandle(FormID clientID, FormID formid)
 	{
 		auto form = _data->ResolveFormIDRaw(formid);
 		if (form)
-			AddHandle(clientID, formid);
+			AddHandle(clientID, form);
 		else {
 			logwarn("Client {} has requested a handle for form {}, but the form cannot be found.", clientID, formid);
 		}
@@ -60,6 +64,7 @@ namespace ServerN
 				if (itr->second->_clients.size() == 0) {
 					delete itr->second;
 					_objectClientMap.erase(formID);
+					_objectMap.erase(formID);
 				}
 			} else {
 				_objectClientMap.erase(formID);
@@ -162,7 +167,7 @@ namespace ServerN
 				for (auto id : *itr->second) {
 					if (auto itra = _objectClientMap.find(id); itra != _objectClientMap.end()) {
 						if (itra->second) {
-							itra->second->_clients.erase(id);
+							itra->second->_clients.erase(clientID);
 							if (itra->second->_clients.size() == 0) {
 								delete itra->second;
 								_objectClientMap.erase(id);
@@ -202,6 +207,7 @@ namespace ServerN
 		}
 		catch (std::exception& e) {
 			logcritical("tried to copy uncopyable form: {}", e.what());
+			return false;
 		}
 		return true;
 	}

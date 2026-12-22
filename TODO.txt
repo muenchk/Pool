@@ -98,6 +98,6 @@ Client:
 
 
 
-
+Tasks / Executions running on an agent have a flag in the server form that tells which agent it is running on. When an agent gets flagged for review everything running there is either reallocated to other agents, OR if t can only run there it is postponed until the agent is reset (a new agent reassigned to the same computer / OS) or approved by an admin.
 
 

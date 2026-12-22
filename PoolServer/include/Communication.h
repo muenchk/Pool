@@ -83,6 +83,11 @@ namespace ServerN
 		static Communication* GetSingleton();
 
 		/// <summary>
+		/// The data store the object registry works on
+		/// </summary>
+		void SetData(std::shared_ptr<IData> data) { _registry.SetData(std::move(data)); }
+
+		/// <summary>
 		/// Handles a message from a UI client. Only user management requests are accepted from them.
 		/// </summary>
 		void HandleUserMessage(uint64_t connectionID, CommonLib::Network::Functions::IMessage* message);

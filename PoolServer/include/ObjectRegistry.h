@@ -43,6 +43,11 @@ namespace ServerN
 		virtual ~ObjectRegistry();
 
 		/// <summary>
+		/// The store the forms live in. Must be set before anything else is called.
+		/// </summary>
+		void SetData(std::shared_ptr<IData> data);
+
+		/// <summary>
 		/// Creates a new form and aqcuires a handle for it
 		/// </summary>
 		/// <param name="clientID"></param>
