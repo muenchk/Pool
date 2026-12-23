@@ -172,7 +172,8 @@ void ClientConnection::enroll(const std::string& token)
 void ClientConnection::run()
 {
 	stopping_ = false;
-	asio::co_spawn(ioc_, runLoop(), asio::detached);
+	// when the loop ends (stop) the io context must end too, even though other handlers (the signal set) are still waiting
+	asio::co_spawn(ioc_, runLoop(), [this](std::exception_ptr) { ioc_.stop(); });
 	ioc_.restart();
 	ioc_.run();
 }
