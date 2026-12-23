@@ -337,7 +337,7 @@ namespace CommonLib
 		ExecutionHandler();
 		virtual ~ExecutionHandler();
 
-		void Init(std::shared_ptr<ISettings> settings, Ref<TaskController> threadpool, std::shared_ptr<Data> data);
+		void Init(std::shared_ptr<ISettings> settings, Ref<TaskController> threadpool, std::shared_ptr<IData> data);
 
 		static ExecutionHandler* GetSingleton();
 

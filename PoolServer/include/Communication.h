@@ -76,6 +76,8 @@ namespace ServerN
 		static bool IsUnitFunction(uint64_t function);
 		// server management (CommunicationManagement.cpp)
 		void Handler_ServerManagement(uint64_t connectionID, IMessage* message);
+		// forms (CommunicationForms.cpp): [isUser] a UI client on [connectionID], otherwise the agent of Computer [computerID]
+		void Handler_RequestForm(uint64_t connectionID, bool isUser, FormID computerID, IMessage* message);
 		void ReplyManagement(uint64_t connectionID, IMessage* message, CommonLib::Network::UserResult result, const std::string& text);
 		void RejectUnitRequest(uint64_t connectionID, IMessage* message, const std::string& text);
 
@@ -106,6 +108,10 @@ namespace ServerN
 		/// <param name="client"></param>
 		void Unregistered(FormID client);
 		void Registered(FormID client);
+		/// <summary>
+		/// A UI client went away: its form handles are released at once
+		/// </summary>
+		void ReleaseConnection(uint64_t connectionID);
 
 		void Update(std::chrono::nanoseconds timePassed);
 

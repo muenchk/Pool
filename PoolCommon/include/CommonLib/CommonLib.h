@@ -28,4 +28,13 @@
 namespace CommonLib
 {
 	std::shared_ptr<Data> InitCommonLib(std::shared_ptr<ISettings> settings, std::filesystem::path log_directory = ".");
+	/// <summary>
+	/// For programs that keep their forms on a server (client, agent): starts logging and registers the form factories and
+	/// messages for [data], which is not a Data.
+	/// </summary>
+	void InitCommonLibClient(std::shared_ptr<IData> data, std::filesystem::path log_directory = ".");
+	/// <summary>
+	/// Registers the form factories and the network messages
+	/// </summary>
+	void RegisterCommonFactories(std::shared_ptr<IData> data);
 }

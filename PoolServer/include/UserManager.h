@@ -69,6 +69,10 @@ namespace ServerN
 		/// </summary>
 		Result Authorize(uint64_t connectionID);
 		/// <summary>
+		/// Lower case name of the user logged in on [connectionID] (empty if nobody)
+		/// </summary>
+		std::string SessionName(uint64_t connectionID);
+		/// <summary>
 		/// Ends the login of the connection (the connection itself and its failure counters stay as they are).
 		/// </summary>
 		Result Logout(uint64_t connectionID);

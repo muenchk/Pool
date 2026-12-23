@@ -9,6 +9,7 @@
 #include "MessageHandler.h"
 #include "Communication.h"
 #include "Settings.h"
+#include "Data.h"
 #ifdef POOL_AGENT
 #	include "CommonLib/FunctionTask.h"
 #endif
@@ -59,28 +60,32 @@ namespace
 	}
 
 	// Connects to the server (enrolling first if needed) and blocks until stopped.
-	void RunConnection(const std::string& token, std::shared_ptr<Settings> settings, std::shared_ptr<CommonLib::Data> session)
+	void RunConnection(const std::string& token, std::shared_ptr<Settings> settings, std::shared_ptr<ClientN::DataClient> session)
 	{
 		const std::string host = settings->GetServerIP();
 		const uint16_t port = settings->GetPort();
 
-#ifdef POOL_AGENT
-		// The agent's work (answering the server, reporting status) runs on a TaskController. Nothing is ever saved on the agent.
-		// The guard stops the controller on every way out of this function.
+		// The work of the program (answering the server, fetching forms, reporting status) runs on a TaskController. Nothing is ever saved on this side:
+		// forms come from the server. The guard stops the controller on every way out of this function.
 		session->CreateSession(settings);
 		session->Run();
+		Communication::GetSingleton()->SetFormData(session);
+#ifdef POOL_AGENT
 		Communication::GetSingleton()->SetTaskController(session->GetTaskController().get());
+#endif
 		struct SessionGuard
 		{
-			std::shared_ptr<CommonLib::Data> session;
+			std::shared_ptr<ClientN::DataClient> session;
 			~SessionGuard()
 			{
+#ifdef POOL_AGENT
 				Communication::GetSingleton()->SetTaskController(nullptr);
+#endif
+				Communication::GetSingleton()->SetFormData(nullptr);
 				session->Stop(true);
 				session->Dispose();
 			}
 		} sessionGuard{ session };
-#endif
 
 		try {
 			const auto certDir = settings->GetCertificatePath();
@@ -138,10 +143,11 @@ namespace
 			// 4. Application traffic: the agent says hello on every (re)connect.
 #ifdef POOL_AGENT
 			conn->onConnect([] { Communication::GetSingleton()->RunAsTask("PostClientInfo", [] { Communication::GetSingleton()->PostClientInfo(); }); });
+			conn->onDisconnect([] { Communication::GetSingleton()->FormsDisconnected(); });
 #else
 			// The server remembers a login per connection: a new connection starts logged out.
 			conn->onConnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset(); });
-			conn->onDisconnect([] { Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset("disconnected from the server"); });
+			conn->onDisconnect([] { Communication::GetSingleton()->FormsDisconnected(); Communication::GetSingleton()->ResetCorrespondences(); ServerData::GetSingleton()->Reset(); UnitData::GetSingleton()->Reset(); UserSession::GetSingleton()->Reset("disconnected from the server"); });
 #endif
 
 			// The agent additionally reports its status periodically. The UI client has no machine status to report.
@@ -201,7 +207,7 @@ namespace
 	SERVICE_STATUS_HANDLE g_statusHandle = nullptr;
 	std::shared_ptr<Settings> g_settings;
 	std::string g_token;
-	std::shared_ptr<CommonLib::Data> g_session;
+	std::shared_ptr<ClientN::DataClient> g_session;
 
 	void ReportStatus(DWORD state)
 	{
@@ -240,7 +246,8 @@ int main(int argc, char** argv)
 	InstallCrashHandling();
 
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
-	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	auto session = std::make_shared<ClientN::DataClient>();
+	CommonLib::InitCommonLibClient(session);
 	const std::string token = FindEnrollmentToken(argc, argv);
 
 #	if defined(_WIN32) || defined(_WIN64) || defined(__CYGWIN__)
@@ -275,7 +282,8 @@ int main(int argc, char** argv)
 	InstallCrashHandling();
 
 	std::shared_ptr<Settings> settings = std::make_shared<Settings>();
-	std::shared_ptr<CommonLib::Data> session = CommonLib::InitCommonLib(settings);
+	auto session = std::make_shared<ClientN::DataClient>();
+	CommonLib::InitCommonLibClient(session);
 	const std::string token = FindEnrollmentToken(argc, argv);
 
 	std::thread th(RunConnection, token, settings, session);

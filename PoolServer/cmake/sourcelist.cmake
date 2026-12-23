@@ -19,6 +19,7 @@ set(SOURCE_FILES
 	
 	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/CommunicationUnits.cpp"
+	"${SOURCE_DIR}/CommunicationForms.cpp"
 	"${SOURCE_DIR}/ComputerManager.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/MessageHandler.cpp"
@@ -56,6 +57,7 @@ set(SOURCE_FILES
 	
 	"${SOURCE_DIR}/Communication.cpp"
 	"${SOURCE_DIR}/CommunicationUnits.cpp"
+	"${SOURCE_DIR}/CommunicationForms.cpp"
 	"${SOURCE_DIR}/ComputerManager.cpp"
 	"${SOURCE_DIR}/main.cpp"
 	"${SOURCE_DIR}/MessageHandler.cpp"

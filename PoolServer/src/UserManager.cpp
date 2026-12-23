@@ -447,6 +447,14 @@ namespace ServerN
 		return r;
 	}
 
+	std::string UserManager::SessionName(uint64_t connectionID)
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+		if (auto it = _sessions.find(connectionID); it != _sessions.end())
+			return it->second;
+		return {};
+	}
+
 	UserManager::Result UserManager::Logout(uint64_t connectionID)
 	{
 		Result r;

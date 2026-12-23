@@ -1,4 +1,10 @@
 #include "ObjectRegistry.h"
+#include "CommonLib/Permissions.h"
+#include "CommonLib/Network/Computer.h"
+#include "CommonLib/Network/Pool.h"
+#include "CommonLib/Serializable.h"
+#include "Objects/User.h"
+#include "Objects/AdministrativeSchedule.h"
 
 namespace ServerN
 {
@@ -39,6 +45,8 @@ namespace ServerN
 	void ObjectRegistry::SetData(std::shared_ptr<IData> data)
 	{
 		_data = std::move(data);
+		if (_data)
+			_data->SetFormDeleteCallback([this](FormID formid, uint64_t type) { NoteDeleted(formid, type); });
 	}
 	void ObjectRegistry::AddHandle(FormID clientID, FormID formid)
 	{
@@ -87,6 +95,140 @@ namespace ServerN
 				_clientObjectMap.erase(clientID);
 			}
 		}
+	}
+	bool ObjectRegistry::CanRead(const Subject& who, ISerializable& form)
+	{
+		return CanRead(who, form.GetType(), form.GetFormID());
+	}
+	bool ObjectRegistry::CanRead(const Subject& who, uint64_t type, FormID formid)
+	{
+		// forms that exist on the server only are never handed out
+		if (type == User::kFormType || 
+			type == AdministrativeSchedule::kFormType ||
+			type == CommonLib::FormType::ExecutionHandler ||
+			type == CommonLib::FormType::TaskController)
+			return false;
+		const bool isUnit = type == CommonLib::FormType::Computer || type == CommonLib::FormType::Pool;
+		if (who.isUser)
+			return isUnit && (who.permissions & (CommonLib::UserPermissions::ViewDevices | CommonLib::UserPermissions::Root)) != 0;
+
+		// an agent knows its own computer and the pools it is in (directly or through other pools)
+		if (who.computerID == 0)
+			return false;
+		if (type == CommonLib::FormType::Computer)
+			return formid == who.computerID;
+		if (type == CommonLib::FormType::Pool) {
+			auto own = _data->ResolveFormIDRaw(who.computerID);
+			auto unit = own ? own->As<CommonLib::Network::OrganizationalUnit>() : nullptr;
+			FormID parent = unit ? unit->GetParentOU() : 0;
+			for (int depth = 0; parent != 0 && depth < 64; depth++) {
+				if (parent == formid)
+					return true;
+				auto next = _data->ResolveFormIDRaw(parent);
+				unit = next ? next->As<CommonLib::Network::OrganizationalUnit>() : nullptr;
+				parent = unit ? unit->GetParentOU() : 0;
+			}
+		} else {
+			// for now every other type of form is returned if requested
+			return true;
+		}
+		return false;
+	}
+	void ObjectRegistry::CountDenial(const Subject& who, FormID formid, bool unknown)
+	{
+		std::lock_guard<std::mutex> lock(_accessLock);
+		auto& times = unknown ? _unknowns[who.key] : _denials[who.key];
+		const size_t limit = unknown ? kMaxUnknown : kMaxDenials;
+		const auto now = std::chrono::steady_clock::now();
+		while (!times.empty() && now - times.front() > kDenialWindow)
+			times.pop_front();
+		times.push_back(now);
+		if (times.size() >= limit && _flagged.insert(who.key).second)
+		{
+			logwarn("Client {} ({}) asked {} times for forms {} (last: form {}). It is blocked until an administrator reviews it", Utility::GetHex(who.key), who.isUser ? "user" : "agent", times.size(), unknown ? "that do not exist" : "it may not read", Utility::GetHex(formid));
+		}
+	}
+	bool ObjectRegistry::IsFlagged(uint64_t key)
+	{
+		std::lock_guard<std::mutex> lock(_accessLock);
+		return _flagged.contains(key);
+	}
+	void ObjectRegistry::ClearFlag(uint64_t key)
+	{
+		std::lock_guard<std::mutex> lock(_accessLock);
+		_flagged.erase(key);
+		_denials.erase(key);
+		_unknowns.erase(key);
+	}
+	void ObjectRegistry::NoteDeleted(FormID formid, uint64_t type)
+	{
+		std::lock_guard<std::mutex> lock(_accessLock);
+		const auto now = std::chrono::steady_clock::now();
+		if (_recentlyDeleted.size() >= kMaxDeletedKept) {
+			// drop what is too old; if everything is recent drop the oldest
+			for (auto itr = _recentlyDeleted.begin(); itr != _recentlyDeleted.end();) {
+				if (now - itr->second.when > kDeletedKeep)
+					itr = _recentlyDeleted.erase(itr);
+				else
+					++itr;
+			}
+			if (_recentlyDeleted.size() >= kMaxDeletedKept) {
+				auto oldest = _recentlyDeleted.begin();
+				for (auto itr = _recentlyDeleted.begin(); itr != _recentlyDeleted.end(); ++itr)
+					if (itr->second.when < oldest->second.when)
+						oldest = itr;
+				_recentlyDeleted.erase(oldest);
+			}
+		}
+		_recentlyDeleted[formid] = { type, now };
+	}
+	bool ObjectRegistry::FindDeleted(FormID formid, uint64_t& type)
+	{
+		std::lock_guard<std::mutex> lock(_accessLock);
+		auto itr = _recentlyDeleted.find(formid);
+		if (itr == _recentlyDeleted.end())
+			return false;
+		if (std::chrono::steady_clock::now() - itr->second.when > kDeletedKeep) {
+			_recentlyDeleted.erase(itr);
+			return false;
+		}
+		type = itr->second.type;
+		return true;
+	}
+	CommonLib::Network::FormResult ObjectRegistry::ReadForm(const Subject& who, FormID formid, Ref<ISerializable>& out)
+	{
+		using CommonLib::Network::FormResult;
+		out = nullptr;
+		if (!_data)
+			return FormResult::ServerError;
+		if (IsFlagged(who.key))
+			return FormResult::Blocked;
+		auto form = _data->ResolveFormIDRaw(formid);
+		if (form && form->IsDeleted()) {
+			// deleted forms may still be in memory (flagged): the record is what counts
+			NoteDeleted(formid, form->GetType());
+			form = nullptr;
+		}
+		if (form) {
+			if (CanRead(who, *form.get())) {
+				AddHandle(who.handleID, form);
+				out = form;
+				return FormResult::Ok;
+			}
+			// exists, but forbidden: answered like an unknown id
+			CountDenial(who, formid);
+			return IsFlagged(who.key) ? FormResult::Blocked : FormResult::NotAvailable;
+		}
+		uint64_t type = 0;
+		if (FindDeleted(formid, type)) {
+			// only tell clients that could have read it, for everybody else it is a forbidden form
+			if (CanRead(who, type, formid))
+				return FormResult::Deleted;
+			CountDenial(who, formid);
+		} else {
+			CountDenial(who, formid, true);
+		}
+		return IsFlagged(who.key) ? FormResult::Blocked : FormResult::NotAvailable;
 	}
 	ObjectRegistry::~ObjectRegistry()
 	{

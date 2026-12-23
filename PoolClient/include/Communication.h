@@ -10,6 +10,7 @@ using IMessage = CommonLib::Network::Functions::IMessage;
 namespace ClientN
 {
 	class MessageHandler;
+	class DataClient;
 
 	class Communication : public Network::ICommunication
 	{
@@ -19,6 +20,7 @@ namespace ClientN
 		MessageHandler* _messageHandler = nullptr;
 
 		bool Send(IMessage& message);
+		std::shared_ptr<DataClient> _forms = nullptr;
 #ifdef POOL_AGENT
 		std::atomic<CommonLib::TaskController*> _controller{ nullptr };
 #endif
@@ -74,6 +76,15 @@ namespace ClientN
 #endif
 
 		static Communication* GetSingleton();
+
+		/// <summary>
+		/// The form store: it sends its requests through this communication and gets the server's answers from it
+		/// </summary>
+		void SetFormData(std::shared_ptr<DataClient> data);
+		/// <summary>
+		/// The connection went away: forms that are being requested are given up
+		/// </summary>
+		void FormsDisconnected();
 
 		bool PostClientStats();
 		bool PostClientInfo();

@@ -80,17 +80,26 @@ namespace CommonLib
 		/// </summary>
 		/// <returns></returns>
 		virtual std::shared_ptr<IData> GetShared() = 0;
-
 		/// <summary>
 		/// sets a callback called whenever a new form is created. It does not fire during save load
 		/// </summary>
 		/// <param name="callback"></param>
-		virtual void SetFormCreateCallback(FormCreateCallback callback) = 0;
+		virtual uint32_t SetFormCreateCallback(FormCreateCallback callback) = 0;
+		/// <summary>
+		/// removes a form create callback
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void UnsetFormCreateCallback(uint32_t id) = 0;
 		/// <summary>
 		/// sets a callback called whenever a form is deleted. It does not fire during load
 		/// </summary>
 		/// <param name="callback"></param>
-		virtual void SetFormDeleteCallback(FormDeleteCallback callback) = 0;
+		virtual uint32_t SetFormDeleteCallback(FormDeleteCallback callback) = 0;
+		/// <summary>
+		/// Removes a form delete callback
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void UnsetFormDeleteCallback(uint32_t id) = 0;
 
 		static void RegisterFormFactory(uint64_t formType, ISerializableFactory* factory);
 
@@ -257,8 +266,11 @@ namespace CommonLib
 		/// </summary>
 		ts_deque<Ref<ISerializable>> _deletequeue;
 
-		FormCreateCallback _formCreateCallback = nullptr;
-		FormDeleteCallback _formDeleteCallback = nullptr;
+		std::atomic_flag _callbackCreateLock = ATOMIC_FLAG_INIT;
+		std::atomic_flag _callbackDeleteLock = ATOMIC_FLAG_INIT;
+		uint32_t _nextCallbackID;
+		boost::unordered_flat_map<int, FormCreateCallback> _formCreateCallback;
+		boost::unordered_flat_map<int, FormDeleteCallback> _formDeleteCallback;
 
 		/// <summary>
 		/// number of reeserved form ids
@@ -377,12 +389,22 @@ namespace CommonLib
 		/// sets a callback called whenever a new form is created. It does not fire during save load
 		/// </summary>
 		/// <param name="callback"></param>
-		virtual void SetFormCreateCallback(FormCreateCallback callback);
+		virtual uint32_t SetFormCreateCallback(FormCreateCallback callback);
+		/// <summary>
+		/// removes a form create callback
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void UnsetFormCreateCallback(uint32_t id);
 		/// <summary>
 		/// sets a callback called whenever a form is deleted. It does not fire during load
 		/// </summary>
 		/// <param name="callback"></param>
-		virtual void SetFormDeleteCallback(FormDeleteCallback callback);
+		virtual uint32_t SetFormDeleteCallback(FormDeleteCallback callback);
+		/// <summary>
+		/// Removes a form delete callback
+		/// </summary>
+		/// <param name="callback"></param>
+		virtual void UnsetFormDeleteCallback(uint32_t id);
 
 		static Data* GetSingleton();
 

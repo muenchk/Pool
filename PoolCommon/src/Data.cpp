@@ -393,14 +393,36 @@ namespace CommonLib
 		return dynamic_pointer_cast<IData>(shared_from_this());
 	}
 
-	void Data::SetFormCreateCallback(FormCreateCallback callback)
+	uint32_t Data::SetFormCreateCallback(FormCreateCallback callback)
 	{
-		_formCreateCallback = callback;
+		if (callback != nullptr) {
+			Spinlock guard(_callbackCreateLock);
+			int id = _nextCallbackID++;
+			_formCreateCallback.insert_or_assign(id, std::move(callback));
+			return id;
+		}
 	}
 
-	void Data::SetFormDeleteCallback(FormDeleteCallback callback)
+	void Data::UnsetFormCreateCallback(uint32_t id)
 	{
-		_formDeleteCallback = callback;
+		Spinlock guard(_callbackCreateLock);
+		_formCreateCallback.erase(id);
+	}
+
+	uint32_t Data::SetFormDeleteCallback(FormDeleteCallback callback)
+	{
+		if (callback != nullptr) {
+			Spinlock guard(_callbackDeleteLock);
+			int id = _nextCallbackID++;
+			_formDeleteCallback.insert_or_assign(id, std::move(callback));
+			return id;
+		}
+	}
+
+	void Data::UnsetFormDeleteCallback(uint32_t id)
+	{
+		Spinlock guard(_callbackDeleteLock);
+		_formDeleteCallback.erase(id);
 	}
 
 	Data* Data::GetSingleton()
@@ -425,8 +447,9 @@ namespace CommonLib
 			_hashmap.insert_or_assign(formid, dynamic_pointer_cast<ISerializable>(form));
 		}
 		form->SetChanged();
-		if (_formCreateCallback)
-			_formCreateCallback(form, form->GetType());
+		if (_formCreateCallback.size()> 0)
+			for (auto& [id, callback] : _formCreateCallback)
+				callback(form, form->GetType());
 		return form;
 	}
 
@@ -522,15 +545,13 @@ namespace CommonLib
 						form->Clear();
 						_hashmap.erase(form->GetFormID());
 					}
-					if (_formDeleteCallback)
-						_formDeleteCallback(form->GetFormID(), form->GetType());
 
 				} else {
 					form->SetFlag(ISerializable::SerializableFlags::Deleted);
-
-					if (_formDeleteCallback)
-						_formDeleteCallback(form->GetFormID(), form->GetType());
 				}
+				if (_formDeleteCallback.size() > 0)
+					for (auto& [id, callback] : _formDeleteCallback)
+						callback(form->GetFormID(), form->GetType());
 				return true;
 			} else {
 				// save that the form should be deleted
@@ -560,7 +581,7 @@ namespace CommonLib
 	void Data::DeleteQueuedForms()
 	{
 		// tries to delete all forms in the delete queue
-		for (auto itr = _deletequeue.begin_locked(); itr != _deletequeue.end_locked(); ) {
+		for (auto itr = _deletequeue.begin_locked(); itr != _deletequeue.end_locked();) {
 			if ((*itr)->CanDelete()) {
 				// if the form is in an earlier save file we cannot delete it right now but instead need to save that the form was deleted. We can delete it after the next save
 				if ((*itr)->WasSaved() == false) {
@@ -572,13 +593,12 @@ namespace CommonLib
 						(*itr)->Clear();
 						_hashmap.erase((*itr)->GetFormID());
 					}
-					if (_formDeleteCallback)
-						_formDeleteCallback((*itr)->GetFormID(), (*itr)->GetType());
 				} else {
 					(*itr)->SetFlag(ISerializable::SerializableFlags::Deleted);
-					if (_formDeleteCallback)
-						_formDeleteCallback((*itr)->GetFormID(), (*itr)->GetType());
 				}
+				if (_formDeleteCallback.size())
+					for (auto& [id, callback] : _formDeleteCallback)
+						callback((*itr)->GetFormID(), (*itr)->GetType());
 				itr = _deletequeue.erase(itr);
 			} else
 				++itr;

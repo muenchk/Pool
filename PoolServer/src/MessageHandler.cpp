@@ -306,6 +306,7 @@ namespace ServerN
 			_inFlight.erase(clientID);
 		}
 		UserManager::GetSingleton()->EndSession(clientID);
+		Communication::GetSingleton()->ReleaseConnection(clientID);
 		FormID clientFormID = 0;
 		{
 			Spinlock guard(_clientRegistryLock);

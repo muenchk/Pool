@@ -1,5 +1,7 @@
 #include "Communication.h"
 #include "MessageHandler.h"
+#include "Data.h"
+#include "CommonLib/Network/FormMessages.h"
 
 #ifdef POOL_CLIENT
 #	include "CommonLib/Network/UserMessages.h"
@@ -29,6 +31,17 @@ namespace ClientN
 	{
 		static Communication comm;
 		return std::addressof(comm);
+	}
+	void Communication::SetFormData(std::shared_ptr<DataClient> data)
+	{
+		_forms = data;
+		if (data)
+			data->SetSender([this](IMessage& message) { return Send(message); });
+	}
+	void Communication::FormsDisconnected()
+	{
+		if (_forms)
+			_forms->OnDisconnect();
 	}
 	bool Communication::Send(IMessage& message)
 	{
@@ -124,6 +137,11 @@ namespace ClientN
 		// every request is answered by a task: gathering system information must not hold up the message thread
 		auto shared = std::shared_ptr<IMessage>(std::move(owned));
 		switch (message->FunctionType()) {
+		case ServerFunctions::RequestForm:
+			// only wakes the task that waits for the form
+			if (auto r = dynamic_cast<Server::RequestFormResponse*>(message); r && _forms)
+				_forms->OnFormResponse(*r);
+			break;
 		case ClientFunctions::RequestClientInfo:
 			RunAsTask("RequestClientInfo", [this, shared] { Handle_RequestClientInfo(shared.get()); });
 			break;
@@ -149,6 +167,10 @@ namespace ClientN
 #else
 		// The UI client never executes server tasks; it only receives answers to its own user management requests.
 		switch (message->FunctionType()) {
+		case ServerFunctions::RequestForm:
+			if (auto r = dynamic_cast<Server::RequestFormResponse*>(message); r && _forms)
+				_forms->OnFormResponse(*r);
+			break;
 		case ServerFunctions::Login:
 			if (auto r = dynamic_cast<Server::LoginResponse*>(message)) {
 				if (auto request = Answered(message))

@@ -11,6 +11,19 @@ namespace CommonLib
 
 		std::shared_ptr<Data> data = std::make_shared<Data>();
 
+		RegisterCommonFactories(data);
+		return data;
+	}
+
+	void InitCommonLibClient(std::shared_ptr<IData> data, std::filesystem::path log_directory)
+	{
+		Logging::log_directory = log_directory;
+		Logging::BeginLogging();
+		RegisterCommonFactories(data);
+	}
+
+	void RegisterCommonFactories(std::shared_ptr<IData> data)
+	{
 		// register form factories
 
 		data->RegisterFormFactory(FormType::Executable, ExecutableFactory::GetSingleton());
@@ -26,11 +39,5 @@ namespace CommonLib
 		// register network functions
 		Network::RegisterCommonCommunicationFunctions(data);
 
-
-
-		// ...
-
-
-		return data;
 	}
 }

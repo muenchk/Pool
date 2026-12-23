@@ -52,6 +52,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerManagementMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/FormMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"
@@ -153,6 +154,7 @@ set(SOURCE_FILES
 	"${ROOT_DIR}/include/CommonLib/Network/ServerMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/UnitMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/ServerManagementMessages.h"
+	"${ROOT_DIR}/include/CommonLib/Network/FormMessages.h"
 	"${ROOT_DIR}/include/CommonLib/Network/Wire.h"
 
 	"${SOURCE_DIR}/ArrayBuffer.cpp"

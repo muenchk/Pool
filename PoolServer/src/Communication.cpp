@@ -29,6 +29,9 @@ namespace ServerN
 		case ServerFunctions::PostClientStats:
 			Handler_PostClientStats(client, message);
 			break;
+		case ServerFunctions::RequestForm:
+			Handler_RequestForm(0, false, client, message);
+			break;
 
 
 
@@ -438,6 +441,9 @@ namespace ServerN
 			break;
 		case ServerFunctions::MoveUnit:
 			Handler_MoveUnit(connectionID, message);
+			break;
+		case ServerFunctions::RequestForm:
+			Handler_RequestForm(connectionID, true, 0, message);
 			break;
 		case ServerFunctions::ShutdownServer:
 		case ServerFunctions::RestartServer:
